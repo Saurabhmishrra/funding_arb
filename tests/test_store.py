@@ -49,3 +49,29 @@ def test_rejected_rows_are_persisted_too(tmp_path):
     rec = json.loads(path.read_text().strip().splitlines()[0])
     assert rec["passes"] is False
     assert rec["reject_reason"]
+
+def test_mirrored_row_breakeven_infinity_converts_to_none(tmp_path):
+    """Mirrored row (equal APR on both legs) has infinite breakeven_days in memory,
+    but must be None in JSON to avoid bare Infinity."""
+    rows = rank(enumerate_pairs([_q("lighter", 0.05), _q("risex", 0.05)]), now_ms=NOW_MS)
+    assert rows[0].breakeven_days == float("inf"), "Mirrored row should have infinite breakeven_days"
+    path = append_snapshot(rows, run_id="r1", root=tmp_path)
+    rec = json.loads(path.read_text().strip().splitlines()[0])
+    assert rec["breakeven_days"] is None, "Infinity must be converted to None for valid JSON"
+
+def test_strict_json_parsing_with_mirrored_rows(tmp_path):
+    """Verify JSON validity with strict constant parsing (catches Infinity, NaN).
+    Must pass for both normal and mirrored rows."""
+    def _strict(c):
+        raise ValueError(f"invalid JSON constant: {c}")
+
+    # Test with normal rows (should always pass)
+    path = append_snapshot(_rows(), run_id="r1", root=tmp_path)
+    for line in path.read_text().strip().splitlines():
+        json.loads(line, parse_constant=_strict)
+
+    # Test with mirrored rows (catches if infinity→None conversion fails)
+    rows = rank(enumerate_pairs([_q("lighter", 0.05), _q("risex", 0.05)]), now_ms=NOW_MS)
+    path = append_snapshot(rows, run_id="r2", root=tmp_path)
+    for line in path.read_text().strip().splitlines():
+        json.loads(line, parse_constant=_strict)
