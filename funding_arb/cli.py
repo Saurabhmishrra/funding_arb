@@ -12,7 +12,7 @@ from funding_arb.calibrate import CalibrationError, calibrate
 from funding_arb.normalize import apply_class_map, build_class_map
 from funding_arb.pairs import enumerate_pairs
 from funding_arb.rank import DEFAULT_HOLD_DAYS, MAX_AGE_S, MIN_OI_USD, drop_stale, rank
-from funding_arb.store import append_snapshot, row_to_record
+from funding_arb.store import append_snapshot, row_to_record, write_run_status
 from funding_arb.venues.base import FundingQuote
 from funding_arb.venues.hyperliquid import HyperliquidAdapter
 from funding_arb.venues.lighter import LighterAdapter
@@ -39,7 +39,10 @@ def collect(adapters, *, strict: bool = True):
     ref_failed: list[str] = []
     for adapter in adapters:
         try:
-            quotes.extend(adapter.fetch())
+            fetched = adapter.fetch()
+            if not fetched:
+                raise ValueError("no usable markets returned")
+            quotes.extend(fetched)
         except Exception as exc:  # noqa: BLE001 - one venue must not sink the run
             failed.append(adapter.name)
             if strict:
@@ -74,6 +77,7 @@ def _fmt_calibration(report) -> str:
     guards never executed must not read like one where they passed.
     """
     head = "calibration: ok" if report.ok else "calibration: FAILED"
+    head += " (conversion consistency; native API units still require independent verification)"
     if report.skipped:
         head += f"  [{len(report.skipped)} check(s) SKIPPED — not verified]"
     lines = [head, report.render()]
@@ -119,18 +123,35 @@ def main(argv: list[str] | None = None) -> int:
     # ZeroDivisionError deep inside rank() and a negative value flips the
     # round-trip cost into a CREDIT — a 50% gross spread reports 53.1% net and
     # passes every gate. A negative OI floor disables the liquidity gate outright.
-    if args.hold_days <= 0:
+    if not math.isfinite(args.hold_days) or args.hold_days <= 0:
         print(f"error: --hold-days must be greater than 0, got {args.hold_days:g} "
               f"(0 divides by zero in the net-APR term; a negative value turns the "
               f"round-trip cost into a credit)", file=sys.stderr)
         return 2
-    if args.min_oi < 0:
+    if not math.isfinite(args.min_oi) or args.min_oi < 0:
         print(f"error: --min-oi must not be negative, got {args.min_oi:g} "
               f"(a negative floor disables the liquidity gate entirely)",
               file=sys.stderr)
         return 2
 
+    if not math.isfinite(args.max_age) or args.max_age <= 0:
+        print("error: --max-age must be finite and greater than 0", file=sys.stderr)
+        return 2
+    if args.limit < 1:
+        print("error: --limit must be greater than 0", file=sys.stderr)
+        return 2
+
     quotes, references, failed, ref_failed = collect(ADAPTERS(), strict=not args.json)
+    run_id = uuid.uuid4().hex[:12]
+
+    def save_status(state, **extra):
+        if not args.no_snapshot:
+            write_run_status(pathlib.Path(args.snapshot_root), {
+                "run_id": run_id, "ts": time.time(), "state": state,
+                "failed_venues": failed, "reference_failed_venues": ref_failed,
+                "hold_days": args.hold_days, "min_oi_usd": args.min_oi,
+                "schema_version": 2, **extra,
+            })
 
     quotes, stale = drop_stale(quotes, now=time.time(), max_age_s=args.max_age)
     if stale:
@@ -139,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         failed.extend(stale)
 
     if not quotes:
+        save_status("failed", reason="no venue returned usable data")
         print("error: no venue returned usable data", file=sys.stderr)
         return 2
 
@@ -147,6 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         report = calibrate(quotes, references)
     except CalibrationError as exc:
+        save_status("failed", reason=str(exc))
         print(str(exc), file=sys.stderr)
         return 3
 
@@ -158,13 +181,21 @@ def main(argv: list[str] | None = None) -> int:
         include_rwa=args.include_rwa,
     )
 
-    run_id = uuid.uuid4().hex[:12]
     if not args.no_snapshot:
         append_snapshot(ranked, run_id=run_id, root=pathlib.Path(args.snapshot_root))
+    save_status("degraded" if failed or ref_failed else "ok", rows=len(ranked),
+                calibration_warnings=list(report.warnings),
+                calibration_skipped=list(report.skipped))
 
     if args.json:
         print(json.dumps({
+            "schema_version": 2,
             "run_id": run_id,
+            "hold_days": args.hold_days,
+            "min_oi_usd": args.min_oi,
+            "max_age_s": args.max_age,
+            "signal_type": "indicative_funding_screen",
+            "execution_verified": False,
             "failed_venues": failed,
             "reference_failed_venues": ref_failed,
             "calibration": {
@@ -174,10 +205,12 @@ def main(argv: list[str] | None = None) -> int:
                 "ratios": {k: _json_num(v) for k, v in report.ratios.items()},
                 "skipped": list(report.skipped),
                 "failures": list(report.failures),
+                "warnings": list(report.warnings),
             },
             "rows": [row_to_record(r, run_id) for r in ranked],
-        }, indent=2))
+        }, indent=2, allow_nan=False))
     else:
+        print("INDICATIVE screen: execution, depth, basis risk and realized funding are unverified.")
         if failed:
             print(f"degraded: {', '.join(failed)} unavailable\n", file=sys.stderr)
         if ref_failed:
