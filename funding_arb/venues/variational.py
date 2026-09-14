@@ -8,9 +8,17 @@ from funding_arb.venues.base import FundingQuote, http_json
 
 URL = "https://omni-client-api.prod.ap-northeast-1.variational.io/metadata/stats"
 
-# base_spread_bps is absent on some listings. Falling back to zero would present a
-# real cost as free, so the fallback is deliberately pessimistic.
-FALLBACK_SPREAD_BPS = 5.0
+# base_spread_bps is absent on some listings (6 of 553 on the committed fixture, all
+# of them synthetic RWA swaps). Falling back to zero would present a real cost as
+# free, so the fallback is deliberately pessimistic — it has to sit at the wrong end
+# of the distribution, not the middle, or it understates cost and thereby inflates
+# net_apr and shortens breakeven_days on exactly the rows we cannot measure.
+#
+# Measured over the 547 listings that do quote a spread: median 14.39 bps, p10 6.32,
+# p90 27.40 (27.53 by nearest rank), p95 32.36, max 110.52. The previous 5.0 was
+# optimistic, not conservative: 95.6% of real listings were wider than it. 28.0 sits
+# at or above both p90 estimates, so ~10% of listings remain wider.
+FALLBACK_SPREAD_BPS = 28.0
 
 
 class VariationalAdapter:

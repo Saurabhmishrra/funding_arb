@@ -57,3 +57,18 @@ def test_else_branch_when_later_venue_has_higher_apr():
     assert r.short_venue == "risex"    # higher APR, must be short
     assert r.long_venue == "lighter"   # lower APR, must be long
     assert r.gross_apr == pytest.approx(0.06)
+
+def test_same_venue_quotes_never_pair():
+    """itertools.combinations does not know about venues. Two listings of one base
+    on one venue (RISEx ships a deprecated DOGE/USDC beside the live one, and
+    canon_symbol reduces both to DOGE) is not a cross-venue arb."""
+    rows = enumerate_pairs([_q("risex", "DOGE", 0.10), _q("risex", "DOGE", 0.02)])
+    assert rows == []
+
+def test_same_venue_duplicate_does_not_pollute_real_pairs():
+    rows = enumerate_pairs([_q("risex", "DOGE", 0.10), _q("risex", "DOGE", 0.02),
+                            _q("lighter", "DOGE", 0.01)])
+    assert len(rows) == 2
+    for r in rows:
+        assert r.short_venue != r.long_venue
+    assert {(r.short_venue, r.long_venue) for r in rows} == {("risex", "lighter")}
