@@ -1,3 +1,6 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Funding Carry Desk</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap">
 <style>
@@ -98,20 +101,21 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.92em;background:var(--sunk
   <header>
     <h1>Funding Carry Desk</h1>
     <p class="sub">Cross-venue perpetual funding spreads — Hyperliquid, Lighter, Variational, RISEx —
-    ranked net of round-trip cost. Read-only; places no orders.</p>
+    indicative funding estimates after modeled base costs. Read-only; places no orders.</p>
   </header>
   <div class="strip" id="strip"></div>
+  <p id="safety" role="status" style="padding:12px;border:1px solid var(--warn);color:var(--warn)"></p>
 
   <section>
     <h2>Does the edge survive?</h2>
     <p class="lede">A spread you can see is not a spread you can hold. This tracks the same
-    short/long pair across consecutive scans — the only thing that separates a real carry
-    trade from a snapshot artifact.</p>
+    short/long pair across recorded scans. Repeated signals do not establish realized profitability;
+    rates and liquidity can change between observations.</p>
     <div class="persist" id="persist"></div>
   </section>
 
   <section>
-    <h2>Ranked opportunities</h2>
+    <h2>Indicative candidates</h2>
     <p class="lede" id="rankedlede"></p>
     <div class="scroll">
       <table>
@@ -128,12 +132,12 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.92em;background:var(--sunk
   <div class="cols">
     <section>
       <h2>Venue pairs</h2>
-      <p class="lede">Shared symbols, and how many clear every gate.</p>
+      <p class="lede">Shared symbols, and how many pass the screening filters.</p>
       <div class="rows" id="pairs"></div>
     </section>
     <section>
       <h2>Why rows were rejected</h2>
-      <p class="lede">Nothing is silently dropped — every row keeps its reason.</p>
+      <p class="lede">Ranked rows retain their rejection reason; unavailable markets appear in collector diagnostics.</p>
       <div class="rows" id="reject"></div>
     </section>
   </div>
@@ -145,6 +149,7 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.92em;background:var(--sunk
 const D = /*__DATA__*/null;
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("en-US");
+const esc = x => String(x).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[c]));
 const ago = ts => { const m = Math.round((Date.now()/1000 - ts)/60);
   return m < 60 ? m + " min ago" : (m/60).toFixed(1) + " h ago"; };
 
@@ -152,7 +157,7 @@ const last = D.runs[D.runs.length - 1];
 $("strip").innerHTML = [
   ["Last scan", ago(D.latest_t)],
   ["Pairs ranked", fmt(D.total_rows)],
-  ["Clearing gates", D.passing],
+  ["Screened candidates", D.passing],
   ["Observed over", D.span_h + " h"],
   ["Scans", D.runs.length],
 ].map(([k, v]) => `<div class="cell"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("");
@@ -167,55 +172,70 @@ if (withPrev.length) {
   const bar = (n, c) => `<span class="bar" style="width:${Math.max(2, 118 * n / mx)}px;background:${c}"></span>`;
   const l = withPrev[withPrev.length - 1];
   $("persist").innerHTML =
-    `<div class="big">${rate}%<small>survive, all ${withPrev.length} transition${withPrev.length===1?"":"s"}</small></div>
+    `<div class="big">${rate}%<small>retained across ${withPrev.length} transition${withPrev.length===1?"":"s"}</small></div>
      <div class="flow">
        <div class="flowrow"><span class="fnum" style="color:var(--muted)"></span><span class="flab" style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)">Most recent transition</span></div>
        <div class="flowrow"><span class="fnum">${l.kept}</span>${bar(l.kept, "var(--short)")}<span class="flab">held from the previous scan</span></div>
-       <div class="flowrow"><span class="fnum">${l.dropped}</span>${bar(l.dropped, "var(--long)")}<span class="flab">fell out — gone before you could size in</span></div>
+       <div class="flowrow"><span class="fnum">${l.dropped}</span>${bar(l.dropped, "var(--long)")}<span class="flab">no longer passed at the next scan</span></div>
        <div class="flowrow"><span class="fnum">${l.new}</span>${bar(l.new, "var(--muted)")}<span class="flab">newly appeared</span></div>
-       <div class="flowrow" style="margin-top:3px"><span class="fnum">${D.always_n}</span><span class="flab">present in <b>every</b> scan so far${D.always.length ? " — incl. " + D.always.slice(0,3).map(a => a[0]).join(", ") : ""}</span></div>
+       <div class="flowrow" style="margin-top:3px"><span class="fnum">${D.always_n}</span><span class="flab">present in <b>every</b> scan so far${D.always.length ? " — incl. " + D.always.slice(0,3).map(a => esc(a[0])).join(", ") : ""}</span></div>
      </div>`;
 } else {
   $("persist").innerHTML = `<div class="big">—<small>needs 2+ scans</small></div>
-    <div class="flow"><span class="flab">Only one scan recorded. The hourly job fills this in.</span></div>`;
+    <div class="flow"><span class="flab">Only one scan under this calculation version. More scans are needed.</span></div>`;
 }
 
 $("rankedlede").textContent =
-  `Top ${D.top.length} of ${D.passing} clearing all gates. Short the higher-APR venue, long the lower. ` +
-  `Net APR is per unit of one leg's notional — unlevered capital is about twice that.`;
+  `Top ${D.top.length} of ${D.passing} passing screening filters. Short the higher-APR venue, long the lower. ` +
+  `APR assumes rates persist for ${D.hold_days ?? "an unknown number of"} days. It is per unit of one leg's notional; unlevered capital is about twice that.`;
 
 $("tbody").innerHTML = D.top.map(r => `<tr>
-  <td class="l sym">${r.base}</td>
-  <td class="l leg s-v"><b>${r.s}</b></td>
-  <td class="l leg l-v"><b>${r.l}</b></td>
+  <td class="l sym">${esc(r.base)}</td>
+  <td class="l leg s-v"><b>${esc(r.s)}</b></td>
+  <td class="l leg l-v"><b>${esc(r.l)}</b></td>
   <td>${r.gross.toFixed(1)}%</td>
   <td>${r.rt.toFixed(3)}%</td>
   <td>${r.be === null ? "—" : r.be.toFixed(2) + "d"}</td>
   <td>${r.hold.toFixed(2)}d</td>
   <td class="net">${r.net.toFixed(1)}%</td>
-  <td class="l">${r.tags.map(t => `<span class="tag t-${t}">${t}</span>`).join("") || "<span style='color:var(--muted)'>—</span>"}</td>
+  <td class="l">${r.tags.map(t => `<span class="tag t-${esc(t)}">${esc(t)}</span>`).join("") || "<span style='color:var(--muted)'>—</span>"}</td>
 </tr>`).join("");
 
 $("pairs").innerHTML = D.pairs.map(p => {
   const pct = p.rows ? Math.round(100 * p.passing / p.rows) : 0;
-  return `<div class="r"><span class="nm">${p.pair}</span>
+  return `<div class="r"><span class="nm">${esc(p.pair)}</span>
     <span class="n">${p.passing}<span style="color:var(--muted);font-weight:400">/${p.rows}</span></span>
     <span class="pct">${pct}%</span></div>`;
 }).join("");
 
 $("reject").innerHTML = Object.entries(D.reject).map(([k, v]) =>
-  `<div class="r"><span class="nm">${k.replace(/\[|\]|'/g, "")}</span><span class="n">${v}</span><span class="pct"></span></div>`
+  `<div class="r"><span class="nm">${esc(k.replace(/\[|\]|'/g, ""))}</span><span class="n">${v}</span><span class="pct"></span></div>`
 ).join("");
 
 $("foot").innerHTML =
-  `<p><b>Read this with the limits in mind.</b> The cost model assumes fills at the touch, and the
-   open-interest floor is a liquidity proxy rather than a depth model — so the widest spreads are
-   the least trustworthy, which is the opposite of how they sort.</p>
-   <p>A <code>TIMING</code> flag means breakeven arrives sooner than the slower leg's funding
-   settlement, so the edge is real only if you hold past that snapshot. Hyperliquid and RISEx pay
-   hourly; Lighter and Variational settle on 8-hour boundaries and pay nothing unless you are
-   holding at the mark.</p>
+  `<p><b>Indicative estimates only.</b> Fees and Variational's base spread are modeled. Order-book
+   spreads, size impact, hedging costs, basis changes and collateral costs are not fully modeled.
+   OI does not measure executable depth. Confirm actual quotes and account fees before any trade.</p>
+   <p><code>TIMING</code> compares estimated breakeven with time to the next funding payments.
+   Hyperliquid, Lighter and RISEx pay hourly; Variational's window varies by market (1–8 hours).
+   The displayed minimum hold is a timing estimate, not a profitable exit guarantee.</p>
    <p>Generated ${new Date(D.generated * 1000).toISOString().replace("T", " ").slice(0, 16)} UTC
    from ${D.runs.length} scan${D.runs.length === 1 ? "" : "s"} spanning ${D.span_h} h.
    Equity, ETF and commodity perps are excluded by default.</p>`;
+const updateSafety = () => {
+  const stale = Date.now()/1000 - (D.data_t ?? D.latest_t) > 120;
+  $("strip").querySelector(".v").textContent = ago(D.latest_t);
+  const failed = D.status && (D.status.state === "failed" || D.status.rows === 0);
+  const legacy = D.schema_version !== 2;
+  $("safety").textContent = legacy ? "Legacy calculations: regenerate a scan with the audited collector."
+    : failed ? "Latest collection failed or returned no pairs. Historical candidates are hidden."
+    : stale ? "STALE SCAN — older than 120 seconds. Refresh the collector before considering any candidate."
+    : "Indicative screen only — execution and realized profitability have not been verified.";
+  if (D.status?.failed_venues?.length) $("safety").textContent += " Unavailable: " + D.status.failed_venues.join(", ");
+  if (D.status?.calibration_warnings?.length || D.status?.calibration_skipped?.length)
+    $("safety").textContent += " Calibration has warnings or skipped checks; inspect collector output.";
+  $("tbody").hidden = stale || failed || legacy;
+};
+updateSafety();
+setInterval(updateSafety, 30000);
 </script>

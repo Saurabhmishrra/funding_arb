@@ -19,6 +19,10 @@ def load_runs() -> tuple[list[str], dict, dict]:
     by_run = collections.defaultdict(list)
     for r in rows:
         by_run[r["run_id"]].append(r)
+    # Old calculations must not contribute to the persistence of corrected signals.
+    if any(r.get("schema_version") == 2 for r in rows):
+        by_run = {k: v for k, v in by_run.items()
+                  if all(r.get("schema_version") == 2 for r in v)}
     ordered = sorted(by_run, key=lambda k: min(x["ts"] for x in by_run[k]))
     # Collapse runs fired within 60s of each other — those are manual/verification
     # doubles, not separate observations of the market.
@@ -52,7 +56,10 @@ def build_data() -> dict:
         history.append(d)
 
     latest = by_run[runs[-1]]
-    top = sorted((x for x in latest if x["passes"]), key=lambda x: -x["net_apr"])[:18]
+    status_path = os.path.join(HERE, "snapshots", "latest-run.json")
+    status = json.load(open(status_path)) if os.path.exists(status_path) else None
+    current = not status or status.get("run_id") == runs[-1]
+    top = sorted((x for x in latest if x["passes"] and current), key=lambda x: -x["net_apr"])[:18]
 
     def row(x):
         return {"base": x["base"], "s": x["short_venue"], "l": x["long_venue"],
@@ -61,6 +68,7 @@ def build_data() -> dict:
                 "be": None if x["breakeven_days"] is None else round(x["breakeven_days"], 2),
                 "hold": round(x["min_hold_days"], 2),
                 "net": round(x["net_apr"] * 100, 1),
+                "hold_days": x.get("hold_days"),
                 "tags": x["tags"], "oi": int(x["min_oi_usd"])}
 
     sets = [passing_set(r) for r in runs]
@@ -77,7 +85,12 @@ def build_data() -> dict:
 
     return {
         "generated": int(time.time()),
+        "schema_version": latest[0].get("schema_version", 1),
+        "status": status,
+        "hold_days": latest[0].get("hold_days"),
         "latest_t": int(times[runs[-1]]),
+        "data_t": min(min(x.get("short_fetched_at", x["ts"]),
+                          x.get("long_fetched_at", x["ts"])) for x in latest),
         "span_h": round((times[runs[-1]] - times[runs[0]]) / 3600, 1),
         "runs": history,
         "top": [row(x) for x in top],
@@ -94,7 +107,9 @@ def build_data() -> dict:
 
 def render(data: dict) -> str:
     tpl = open(os.path.join(HERE, "dashboard_template.html")).read()
-    return tpl.replace("/*__DATA__*/null", json.dumps(data, separators=(",", ":")))
+    # Do not let an upstream ticker terminate the inline script element.
+    encoded = json.dumps(data, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
+    return tpl.replace("/*__DATA__*/null", encoded)
 
 
 if __name__ == "__main__":
