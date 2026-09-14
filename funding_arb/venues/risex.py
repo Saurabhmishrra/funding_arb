@@ -11,17 +11,17 @@ URL = "https://api.rise.trade/v1/markets"
 HOURLY_TO_APR = 24 * 365   # 8760
 EIGHT_HOUR_TO_APR = 3 * 365  # 1095
 
+# RISEx publishes the same funding rate twice, hourly and 8-hourly, so each market
+# validates our unit constant for free. Every active market on both the committed
+# fixture and the live payload agrees to within 1e-10, because the 8h field is
+# computed as exactly 8x the hourly one — so a real divergence means the API changed
+# meaning under us, not that the market is noisy.
+SELFCHECK_TOL = 1e-6
+
 # RISEx declares what each market is; that beats anything we could infer from the
 # ticker. Observed values on the live payload: crypto, commodity, stocks, index_etf,
 # plus "" on a deprecated listing. Anything unrecognised maps to "unknown" so a new
 # category RISEx invents is excluded by the default gates rather than assumed crypto.
-# RISEx publishes the same funding rate twice, hourly and 8-hourly, so each market
-# validates our unit constant for free. Every active market on both the committed
-# fixture and the live payload agrees to within 1e-10, because the 8h field is
-# computed as exactly 8x the hourly one — so a real divergence means the API
-# changed meaning under us, not that the market is noisy.
-SELFCHECK_TOL = 1e-6
-
 CATEGORY_CLASS = {
     "crypto": "crypto",
     "commodity": "rwa",
