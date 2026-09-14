@@ -10,6 +10,17 @@ URL = "https://api.rise.trade/v1/markets"
 HOURLY_TO_APR = 24 * 365   # 8760
 EIGHT_HOUR_TO_APR = 3 * 365  # 1095
 
+# RISEx declares what each market is; that beats anything we could infer from the
+# ticker. Observed values on the live payload: crypto, commodity, stocks, index_etf,
+# plus "" on a deprecated listing. Anything unrecognised maps to "unknown" so a new
+# category RISEx invents is excluded by the default gates rather than assumed crypto.
+CATEGORY_CLASS = {
+    "crypto": "crypto",
+    "commodity": "rwa",
+    "stocks": "rwa",
+    "index_etf": "rwa",
+}
+
 
 class RisexAdapter:
     name = "risex"
@@ -39,7 +50,7 @@ class RisexAdapter:
                     base=base,
                     venue_symbol=m["display_name"],
                     multiplier=mult,
-                    asset_class="unknown",
+                    asset_class=CATEGORY_CLASS.get(m.get("category") or "", "unknown"),
                     apr=float(m["current_funding_rate"]) * HOURLY_TO_APR,
                     native_rate=float(m["current_funding_rate"]),
                     native_interval_s=int(int(m.get("funding_interval") or 3600000000000) // 1_000_000_000),
