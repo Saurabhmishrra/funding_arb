@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import time
 from typing import Any
 
@@ -14,6 +15,13 @@ EIGHT_HOUR_TO_APR = 3 * 365  # 1095
 # ticker. Observed values on the live payload: crypto, commodity, stocks, index_etf,
 # plus "" on a deprecated listing. Anything unrecognised maps to "unknown" so a new
 # category RISEx invents is excluded by the default gates rather than assumed crypto.
+# RISEx publishes the same funding rate twice, hourly and 8-hourly, so each market
+# validates our unit constant for free. Every active market on both the committed
+# fixture and the live payload agrees to within 1e-10, because the 8h field is
+# computed as exactly 8x the hourly one — so a real divergence means the API
+# changed meaning under us, not that the market is noisy.
+SELFCHECK_TOL = 1e-6
+
 CATEGORY_CLASS = {
     "crypto": "crypto",
     "commodity": "rwa",
@@ -36,10 +44,37 @@ class RisexAdapter:
             return 1.0 if hourly == 0 else float("inf")
         return hourly / eight
 
+    def _selfcheck_ok(self, market: dict) -> bool:
+        """Does this market's hourly rate still agree with its 8h rate?
+
+        Divergence is handled by SKIPPING the row rather than raising, and the
+        choice is deliberate. The check is per market, so a divergence only
+        impeaches that market's APR; sinking the whole venue over one bad listing
+        would make the scanner brittle for no safety gain. A silently wrong APR is
+        worse than a missing row — you cannot lose money on a row that isn't there.
+        If RISEx changes its API globally then every market diverges, every row is
+        skipped, and RISEx simply stops contributing, which is loud rather than
+        wrong. Every skip is named on stderr so it can never be silent.
+        """
+        try:
+            ratio = self.selfcheck_ratio(market)
+        except (KeyError, TypeError, ValueError) as exc:
+            print(f"warning: risex {market.get('display_name')!r} cannot be "
+                  f"self-checked ({exc}); row skipped", file=sys.stderr)
+            return False
+        if abs(ratio - 1.0) <= SELFCHECK_TOL:
+            return True
+        print(f"warning: risex {market.get('display_name')!r} self-check ratio "
+              f"{ratio:.6g} != 1.0 — hourly and 8h funding fields disagree, so the "
+              f"APR cannot be validated; row skipped", file=sys.stderr)
+        return False
+
     def parse(self, raw: Any, now: float) -> list[FundingQuote]:
         out: list[FundingQuote] = []
         for m in raw["data"]["markets"]:
             if not m.get("active"):
+                continue
+            if not self._selfcheck_ok(m):
                 continue
             base, mult = canon_symbol(m["display_name"])
             mark = float(m["mark_price"])

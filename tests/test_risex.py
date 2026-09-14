@@ -71,3 +71,50 @@ def test_missing_category_is_unknown():
          "funding_interval": "3600000000000", "next_funding_time": "0",
          "open_interest": "1"}]}}
     assert RisexAdapter().parse(raw, now=0.0)[0].asset_class == "unknown"
+
+def _market(**over):
+    m = {"display_name": "BTC/USDC", "active": True, "mark_price": "100",
+         "current_funding_rate": "0.0001", "funding_rate_8h": "0.0008",
+         "funding_interval": "3600000000000", "next_funding_time": "0",
+         "open_interest": "1", "category": "crypto"}
+    m.update(over)
+    return {"data": {"markets": [m]}}
+
+def test_selfcheck_runs_in_production_not_only_in_tests(capsys):
+    """A market whose two funding fields disagree must not produce a row.
+
+    The 8h field is exactly 8x the hourly one on every real market, so divergence
+    means RISEx changed the meaning of a field under us. A silently wrong APR is
+    worse than a missing row.
+    """
+    # 8h field says something 10x larger than the hourly field implies
+    raw = _market(current_funding_rate="0.0001", funding_rate_8h="0.008")
+    assert RisexAdapter().parse(raw, now=0.0) == []
+    err = capsys.readouterr().err
+    assert "self-check" in err and "BTC/USDC" in err
+
+def test_consistent_market_still_parses():
+    raw = _market(current_funding_rate="0.0001", funding_rate_8h="0.0008")
+    quotes = RisexAdapter().parse(raw, now=0.0)
+    assert len(quotes) == 1
+    assert quotes[0].apr == pytest.approx(0.0001 * 8760)
+
+def test_market_that_cannot_be_selfchecked_is_skipped(capsys):
+    raw = _market()
+    del raw["data"]["markets"][0]["funding_rate_8h"]
+    assert RisexAdapter().parse(raw, now=0.0) == []
+    assert "cannot be self-checked" in capsys.readouterr().err
+
+def test_zero_on_both_fields_is_consistent_not_divergent():
+    # real payloads carry active markets at exactly 0 on both fields
+    raw = _market(current_funding_rate="0", funding_rate_8h="0")
+    assert len(RisexAdapter().parse(raw, now=0.0)) == 1
+
+def test_hourly_nonzero_against_zero_eight_hour_is_divergent():
+    raw = _market(current_funding_rate="0.0001", funding_rate_8h="0")
+    assert RisexAdapter().parse(raw, now=0.0) == []
+
+def test_every_active_market_on_the_fixture_survives_the_selfcheck(risex_raw):
+    """The guard must not cost us real rows."""
+    active = [m for m in risex_raw["data"]["markets"] if m.get("active")]
+    assert len(RisexAdapter().parse(risex_raw, now=0.0)) == len(active)
