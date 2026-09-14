@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 from funding_arb.costs import round_trip_cost
 from funding_arb.pairs import SpreadRow
@@ -25,7 +26,10 @@ def drop_stale(
     is stale the whole venue goes — a half-stale venue would pair fresh prices against
     old ones.
     """
-    stale_venues = {q.venue for q in quotes if (now - q.fetched_at) > max_age_s}
+    if not math.isfinite(max_age_s) or max_age_s <= 0:
+        raise ValueError("max_age_s must be finite and positive")
+    stale_venues = {q.venue for q in quotes
+                    if (now - q.fetched_at) > max_age_s or q.fetched_at > now + 5}
     kept = [q for q in quotes if q.venue not in stale_venues]
     return kept, sorted(stale_venues)
 
@@ -40,6 +44,7 @@ class RankedRow:
     tags: tuple[str, ...]
     passes: bool
     reject_reason: str | None
+    hold_days: float = DEFAULT_HOLD_DAYS
 
 
 def _days_to_settle(q: FundingQuote, now_ms: int) -> float:
@@ -59,6 +64,10 @@ def rank(
     now_ms: int,
     include_rwa: bool = False,
 ) -> list[RankedRow]:
+    if not math.isfinite(hold_days) or hold_days <= 0:
+        raise ValueError("hold_days must be finite and positive")
+    if not math.isfinite(min_oi_usd) or min_oi_usd < 0:
+        raise ValueError("min_oi_usd must be finite and nonnegative")
     out: list[RankedRow] = []
     for row in rows:
         rt = round_trip_cost(row.short_quote, row.long_quote)
@@ -87,11 +96,15 @@ def rank(
         classes = {row.short_quote.asset_class, row.long_quote.asset_class}
         reject: str | None = None
         if "MIRRORED" in tags:
-            reject = "MIRRORED: venues are structurally pegged"
+            reject = "MIRRORED: observed funding rates are approximately equal"
+        elif "SUSPECT" in tags:
+            reject = "SUSPECT: extreme spread requires independent verification"
         elif "THIN" in tags:
             reject = f"THIN: min leg OI ${oi:,.0f} below ${min_oi_usd:,.0f}"
         elif not include_rwa and classes != {"crypto"}:
             reject = f"asset_class {sorted(classes)} excluded (use --include-rwa)"
+        elif hold_days < min_hold:
+            reject = "TIMING: requested hold ends before both legs can settle"
         elif net <= 0:
             reject = f"net APR {net:.4f} not positive at {hold_days:g}d hold"
 
@@ -105,6 +118,7 @@ def rank(
                 tags=tuple(tags),
                 passes=reject is None,
                 reject_reason=reject,
+                hold_days=hold_days,
             )
         )
     out.sort(key=lambda r: r.net_apr, reverse=True)

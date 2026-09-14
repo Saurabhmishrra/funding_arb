@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import statistics
+import math
 from dataclasses import dataclass, field
 
 from funding_arb.venues.base import FundingQuote
@@ -30,6 +31,7 @@ class CalibrationReport:
     ok: bool = True
     failures: tuple[str, ...] = ()
     skipped: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
 
     def render(self) -> str:
         lines = [
@@ -43,6 +45,8 @@ class CalibrationReport:
             lines.append(f"  {venue:<14s} median ratio vs HL : {ratio:10.4f}{flag}")
         for note in self.skipped:
             lines.append(f"  skipped: {note}")
+        for note in self.warnings:
+            lines.append(f"  warning: {note}")
         return "\n".join(lines)
 
 
@@ -66,9 +70,26 @@ def calibrate(
     *,
     strict: bool = True,
 ) -> CalibrationReport:
-    """Verify unit constants against independent references. Raises unless strict=False."""
+    """Check conversion invariants; compare markets as diagnostics only.
+
+    A different venue's economic rate cannot verify units. Rates can legitimately
+    diverge or change sign; a Binance BTC rate is not a fixed physical constant.
+    The conversion check detects implementation drift, not an undocumented API
+    changing the meaning of its native field.
+    """
     failures: list[str] = []
     skipped: list[str] = []
+    warnings: list[str] = []
+
+    for q in quotes:
+        if q.rate_basis_s is None:
+            continue
+        expected = q.native_rate * (365 * 86400 / q.rate_basis_s)
+        if not math.isclose(q.apr, expected, rel_tol=1e-9, abs_tol=1e-12):
+            failures.append(f"{q.venue} {q.venue_symbol}: APR/native rate conversion mismatch")
+    unverified = sorted({q.venue for q in quotes if q.rate_basis_s is None})
+    for venue in unverified:
+        skipped.append(f"{venue} conversion invariant (rate basis absent)")
 
     by_venue: dict[str, list[FundingQuote]] = {}
     for q in quotes:
@@ -87,7 +108,7 @@ def calibrate(
     if cross_ratios:
         hl_cross = statistics.median(cross_ratios)
         if not (HL_CROSS_BAND[0] <= hl_cross <= HL_CROSS_BAND[1]):
-            failures.append(
+            warnings.append(
                 f"hyperliquid/lighter-mirror cross-check ratio {hl_cross:.4f} "
                 f"outside {HL_CROSS_BAND}"
             )
@@ -105,7 +126,7 @@ def calibrate(
         # out with that constant rather than a second hardcoded copy of it
         anchor = binance_btc / EIGHT_HOUR_TO_APR
         if not (BINANCE_ANCHOR_BAND[0] <= anchor <= BINANCE_ANCHOR_BAND[1]):
-            failures.append(
+            warnings.append(
                 f"binance BTC 8h anchor {anchor:.3e} outside {BINANCE_ANCHOR_BAND}"
             )
 
@@ -123,9 +144,9 @@ def calibrate(
             skipped.append(f"{venue} vs hyperliquid (only {n} samples, need {MIN_SAMPLES})")
             continue
         if not (VENUE_BAND[0] <= ratio <= VENUE_BAND[1]):
-            failures.append(
+            warnings.append(
                 f"{venue} median ratio {ratio:.4f} vs hyperliquid outside {VENUE_BAND} "
-                f"— unit constant is probably wrong"
+                f"— investigate timing, market divergence and API units"
             )
 
     report = CalibrationReport(
@@ -135,6 +156,7 @@ def calibrate(
         ok=not failures,
         failures=tuple(failures),
         skipped=tuple(skipped),
+        warnings=tuple(warnings),
     )
     if failures and strict:
         raise CalibrationError(

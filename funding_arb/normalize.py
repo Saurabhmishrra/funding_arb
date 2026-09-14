@@ -23,6 +23,8 @@ _NUM_PREFIX = re.compile(r"^(1000000|1000)([A-Za-z0-9]+)$")
 # as a no-name fallback: a name is stronger evidence than a ticker, and Variational
 # lists the memecoin SPX6900 under ticker SPX.
 RWA_DENYLIST = {"SPX", "NATGAS", "GOLD", "OIL"}
+# Exact product names observed in the metadata; avoid ticker-only identity guesses.
+RWA_EXACT_NAMES = {"openai", "anthropic", "jpmorgan chase & co.", "novo nordisk a/s"}
 
 _CORP = re.compile(
     r"(?:\b(?:Corporation|Corp|Incorporated|Inc|Ltd|Limited|PLC|AG|Holdings|Group|"
@@ -63,9 +65,9 @@ _RWA_COMMODITY = re.compile(
 def canon_symbol(venue_symbol: str) -> tuple[str, int]:
     """Return (canonical base asset, contract multiplier)."""
     s = venue_symbol.strip()
+    s = s.split("/")[0].split("-")[0]
     if s in K_ALIASES:
         return K_ALIASES[s]
-    s = s.split("/")[0].split("-")[0]
     m = _NUM_PREFIX.match(s)
     if m:
         return m.group(2).upper(), int(m.group(1))
@@ -80,7 +82,8 @@ def classify_from_name(base: str, name: str | None) -> str:
     SPX6900 memecoin, not the index), and a name is the stronger evidence.
     """
     if name:
-        if _CORP.search(name) or _RWA_NAME.search(name) or _RWA_COMMODITY.match(name.strip()):
+        if (name.strip().lower() in RWA_EXACT_NAMES or _CORP.search(name)
+                or _RWA_NAME.search(name) or _RWA_COMMODITY.match(name.strip())):
             return "rwa"
         return "crypto"
     return "rwa" if base.upper() in RWA_DENYLIST else "unknown"
