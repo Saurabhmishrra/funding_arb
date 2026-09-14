@@ -1,0 +1,107 @@
+"""Render snapshots/*.jsonl into a standalone dashboard page. Idempotent: re-run any time."""
+from __future__ import annotations
+
+import collections
+import glob
+import json
+import os
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out")
+
+
+def load_runs() -> tuple[list[str], dict, dict]:
+    rows = []
+    for p in sorted(glob.glob(os.path.join(HERE, "snapshots", "*.jsonl"))):
+        with open(p) as fh:
+            rows += [json.loads(l) for l in fh if l.strip()]
+    by_run = collections.defaultdict(list)
+    for r in rows:
+        by_run[r["run_id"]].append(r)
+    ordered = sorted(by_run, key=lambda k: min(x["ts"] for x in by_run[k]))
+    # Collapse runs fired within 60s of each other — those are manual/verification
+    # doubles, not separate observations of the market.
+    kept: list[tuple[str, float]] = []
+    for rid in ordered:
+        t = min(x["ts"] for x in by_run[rid])
+        if kept and t - kept[-1][1] < 60:
+            kept[-1] = (rid, t)
+        else:
+            kept.append((rid, t))
+    return [r for r, _ in kept], {r: t for r, t in kept}, by_run
+
+
+def build_data() -> dict:
+    runs, times, by_run = load_runs()
+    if not runs:
+        raise SystemExit("no snapshots yet — run `python3 -m funding_arb.cli` first")
+
+    def passing_set(rid):
+        return {(x["base"], x["short_venue"], x["long_venue"])
+                for x in by_run[rid] if x["passes"]}
+
+    history = []
+    for i, rid in enumerate(runs):
+        g = by_run[rid]
+        d = {"t": int(times[rid]), "total": len(g),
+             "passing": sum(1 for x in g if x["passes"])}
+        if i:
+            prev, cur = passing_set(runs[i - 1]), passing_set(rid)
+            d.update(kept=len(prev & cur), new=len(cur - prev), dropped=len(prev - cur))
+        history.append(d)
+
+    latest = by_run[runs[-1]]
+    top = sorted((x for x in latest if x["passes"]), key=lambda x: -x["net_apr"])[:18]
+
+    def row(x):
+        return {"base": x["base"], "s": x["short_venue"], "l": x["long_venue"],
+                "gross": round(x["gross_apr"] * 100, 1),
+                "rt": round(x["rt_cost"] * 100, 3),
+                "be": None if x["breakeven_days"] is None else round(x["breakeven_days"], 2),
+                "hold": round(x["min_hold_days"], 2),
+                "net": round(x["net_apr"] * 100, 1),
+                "tags": x["tags"], "oi": int(x["min_oi_usd"])}
+
+    sets = [passing_set(r) for r in runs]
+    always = sorted(set.intersection(*sets)) if len(sets) > 1 else []
+
+    pairs = collections.Counter(
+        tuple(sorted((x["short_venue"], x["long_venue"]))) for x in latest)
+    ppass = collections.Counter(
+        tuple(sorted((x["short_venue"], x["long_venue"]))) for x in latest if x["passes"])
+
+    def reason(x):
+        r = (x["reject_reason"] or "").split(":")[0]
+        return "net APR <= 0" if r.startswith("net APR") else r
+
+    return {
+        "generated": int(time.time()),
+        "latest_t": int(times[runs[-1]]),
+        "span_h": round((times[runs[-1]] - times[runs[0]]) / 3600, 1),
+        "runs": history,
+        "top": [row(x) for x in top],
+        "total_rows": len(latest),
+        "passing": sum(1 for x in latest if x["passes"]),
+        "always_n": len(always),
+        "always": [list(a) for a in always[:12]],
+        "tags": dict(collections.Counter(t for x in latest for t in x["tags"])),
+        "reject": dict(collections.Counter(reason(x) for x in latest if not x["passes"]).most_common(5)),
+        "pairs": [{"pair": "/".join(k), "rows": v, "passing": ppass.get(k, 0)}
+                  for k, v in sorted(pairs.items(), key=lambda kv: -kv[1])],
+    }
+
+
+def render(data: dict) -> str:
+    tpl = open(os.path.join(HERE, "dashboard_template.html")).read()
+    return tpl.replace("/*__DATA__*/null", json.dumps(data, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    d = build_data()
+    path = os.path.join(OUT, "dashboard.html")
+    with open(path, "w") as fh:
+        fh.write(render(d))
+    print(f"wrote {path}  ({len(d['runs'])} runs, {d['span_h']}h span, "
+          f"{d['passing']}/{d['total_rows']} passing)")

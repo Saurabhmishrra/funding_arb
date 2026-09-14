@@ -1,0 +1,221 @@
+<title>Funding Carry Desk</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap">
+<style>
+:root{
+  --ground:#f7f5f1; --surface:#fffefc; --sunk:#efebe3; --ink:#1b1a17; --ink2:#55504a;
+  --muted:#8b8378; --line:#ddd6cb; --accent:#a3621b; --accent-soft:#f2e3ca;
+  --short:#2a6b7d; --long:#a3472a; --warn:#87681c; --good:#3d6b45;
+}
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
+  --ground:#11141d; --surface:#171b26; --sunk:#1d2330; --ink:#e9e5dd; --ink2:#a8a397;
+  --muted:#6e6b63; --line:#272e3c; --accent:#d4933f; --accent-soft:#3a2c17;
+  --short:#55a3b6; --long:#c8704f; --warn:#c9a94e; --good:#6fa87a;
+}}
+:root[data-theme="dark"]{
+  --ground:#11141d; --surface:#171b26; --sunk:#1d2330; --ink:#e9e5dd; --ink2:#a8a397;
+  --muted:#6e6b63; --line:#272e3c; --accent:#d4933f; --accent-soft:#3a2c17;
+  --short:#55a3b6; --long:#c8704f; --warn:#c9a94e; --good:#6fa87a;
+}
+*{box-sizing:border-box}
+body{background:var(--ground);color:var(--ink);
+  font:15px/1.55 "IBM Plex Sans",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:34px 22px 70px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
+
+/* masthead */
+header{border-bottom:2px solid var(--ink);padding-bottom:14px;margin-bottom:0}
+h1{font-family:"IBM Plex Serif",Georgia,serif;font-weight:600;font-size:30px;
+   letter-spacing:-.015em;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--ink2);font-size:13.5px;margin:0;max-width:62ch}
+.strip{display:flex;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--line);margin-bottom:30px}
+.cell{flex:1 1 132px;padding:11px 16px 12px;border-right:1px solid var(--line)}
+.cell:last-child{border-right:0}
+.k{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+   display:block;margin-bottom:3px}
+.v{font-family:"IBM Plex Mono",monospace;font-size:16px;font-weight:500;font-variant-numeric:tabular-nums}
+
+section{margin-top:34px}
+h2{font-size:12px;letter-spacing:.11em;text-transform:uppercase;color:var(--accent);
+   margin:0 0 3px;font-weight:600}
+.lede{color:var(--ink2);font-size:13.5px;margin:0 0 15px;max-width:68ch}
+
+/* persistence */
+.persist{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);
+  padding:20px 22px;display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:center}
+.big{font-family:"IBM Plex Mono",monospace;font-size:44px;font-weight:600;line-height:1;
+  color:var(--accent);font-variant-numeric:tabular-nums}
+.big small{display:block;font-family:"IBM Plex Sans",sans-serif;font-size:10.5px;font-weight:500;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:7px}
+.flow{display:flex;flex-direction:column;gap:7px;font-size:13px}
+.flowrow{display:flex;align-items:baseline;gap:9px}
+.bar{height:7px;border-radius:1px;min-width:2px}
+.fnum{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:500;width:2.4em;
+  text-align:right;font-variant-numeric:tabular-nums}
+.flab{color:var(--ink2);font-size:12.5px}
+
+/* table */
+.scroll{overflow-x:auto;border:1px solid var(--line);background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:720px}
+th{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);
+   text-align:right;padding:9px 11px;border-bottom:1px solid var(--line);font-weight:600;
+   white-space:nowrap;background:var(--sunk)}
+th.l,td.l{text-align:left}
+td{padding:8px 11px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;
+   font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+td.sym{font-weight:600;font-size:13.5px}
+.leg{font-size:12px}
+.leg b{font-weight:500}
+.s-v{color:var(--short)} .l-v{color:var(--long)}
+.net{font-weight:600;color:var(--accent)}
+.tag{display:inline-block;font-family:"IBM Plex Sans",sans-serif;font-size:9.5px;
+  letter-spacing:.07em;padding:1px 5px;border:1px solid currentColor;border-radius:2px;
+  margin-left:3px;vertical-align:1px}
+.t-TIMING{color:var(--warn)} .t-ZERO_LEG{color:var(--muted)} .t-SUSPECT{color:var(--long)}
+.t-THIN{color:var(--muted)}
+
+/* two-up */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+@media(max-width:720px){.cols{grid-template-columns:1fr}.persist{grid-template-columns:1fr;gap:16px}}
+.rows{display:flex;flex-direction:column}
+.r{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:baseline;
+   padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.r:last-child{border-bottom:0}
+.r .nm{color:var(--ink2)}
+.r .n{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;font-weight:500}
+.r .pct{font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--muted);width:3.6em;text-align:right}
+
+footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);
+  color:var(--ink2);font-size:12.5px;max-width:72ch}
+footer p{margin:0 0 9px}
+footer b{color:var(--ink);font-weight:600}
+code{font-family:"IBM Plex Mono",monospace;font-size:.92em;background:var(--sunk);
+  padding:1px 4px;border-radius:2px}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Funding Carry Desk</h1>
+    <p class="sub">Cross-venue perpetual funding spreads — Hyperliquid, Lighter, Variational, RISEx —
+    ranked net of round-trip cost. Read-only; places no orders.</p>
+  </header>
+  <div class="strip" id="strip"></div>
+
+  <section>
+    <h2>Does the edge survive?</h2>
+    <p class="lede">A spread you can see is not a spread you can hold. This tracks the same
+    short/long pair across consecutive scans — the only thing that separates a real carry
+    trade from a snapshot artifact.</p>
+    <div class="persist" id="persist"></div>
+  </section>
+
+  <section>
+    <h2>Ranked opportunities</h2>
+    <p class="lede" id="rankedlede"></p>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th class="l">Symbol</th><th class="l">Short leg</th><th class="l">Long leg</th>
+          <th>Gross&nbsp;APR</th><th>Round&nbsp;trip</th><th>Breakeven</th>
+          <th>Min&nbsp;hold</th><th>Net&nbsp;APR</th><th class="l">Flags</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section>
+      <h2>Venue pairs</h2>
+      <p class="lede">Shared symbols, and how many clear every gate.</p>
+      <div class="rows" id="pairs"></div>
+    </section>
+    <section>
+      <h2>Why rows were rejected</h2>
+      <p class="lede">Nothing is silently dropped — every row keeps its reason.</p>
+      <div class="rows" id="reject"></div>
+    </section>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+
+<script>
+const D = /*__DATA__*/null;
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US");
+const ago = ts => { const m = Math.round((Date.now()/1000 - ts)/60);
+  return m < 60 ? m + " min ago" : (m/60).toFixed(1) + " h ago"; };
+
+const last = D.runs[D.runs.length - 1];
+$("strip").innerHTML = [
+  ["Last scan", ago(D.latest_t)],
+  ["Pairs ranked", fmt(D.total_rows)],
+  ["Clearing gates", D.passing],
+  ["Observed over", D.span_h + " h"],
+  ["Scans", D.runs.length],
+].map(([k, v]) => `<div class="cell"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("");
+
+// persistence
+const withPrev = D.runs.filter(r => r.kept !== undefined);
+if (withPrev.length) {
+  const tot = withPrev.reduce((a, r) => a + r.kept + r.dropped, 0);
+  const kept = withPrev.reduce((a, r) => a + r.kept, 0);
+  const rate = Math.round(100 * kept / Math.max(tot, 1));
+  const mx = Math.max(...withPrev.flatMap(r => [r.kept, r.dropped, r.new]), 1);
+  const bar = (n, c) => `<span class="bar" style="width:${Math.max(2, 118 * n / mx)}px;background:${c}"></span>`;
+  const l = withPrev[withPrev.length - 1];
+  $("persist").innerHTML =
+    `<div class="big">${rate}%<small>survive, all ${withPrev.length} transition${withPrev.length===1?"":"s"}</small></div>
+     <div class="flow">
+       <div class="flowrow"><span class="fnum" style="color:var(--muted)"></span><span class="flab" style="font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)">Most recent transition</span></div>
+       <div class="flowrow"><span class="fnum">${l.kept}</span>${bar(l.kept, "var(--short)")}<span class="flab">held from the previous scan</span></div>
+       <div class="flowrow"><span class="fnum">${l.dropped}</span>${bar(l.dropped, "var(--long)")}<span class="flab">fell out — gone before you could size in</span></div>
+       <div class="flowrow"><span class="fnum">${l.new}</span>${bar(l.new, "var(--muted)")}<span class="flab">newly appeared</span></div>
+       <div class="flowrow" style="margin-top:3px"><span class="fnum">${D.always_n}</span><span class="flab">present in <b>every</b> scan so far${D.always.length ? " — incl. " + D.always.slice(0,3).map(a => a[0]).join(", ") : ""}</span></div>
+     </div>`;
+} else {
+  $("persist").innerHTML = `<div class="big">—<small>needs 2+ scans</small></div>
+    <div class="flow"><span class="flab">Only one scan recorded. The hourly job fills this in.</span></div>`;
+}
+
+$("rankedlede").textContent =
+  `Top ${D.top.length} of ${D.passing} clearing all gates. Short the higher-APR venue, long the lower. ` +
+  `Net APR is per unit of one leg's notional — unlevered capital is about twice that.`;
+
+$("tbody").innerHTML = D.top.map(r => `<tr>
+  <td class="l sym">${r.base}</td>
+  <td class="l leg s-v"><b>${r.s}</b></td>
+  <td class="l leg l-v"><b>${r.l}</b></td>
+  <td>${r.gross.toFixed(1)}%</td>
+  <td>${r.rt.toFixed(3)}%</td>
+  <td>${r.be === null ? "—" : r.be.toFixed(2) + "d"}</td>
+  <td>${r.hold.toFixed(2)}d</td>
+  <td class="net">${r.net.toFixed(1)}%</td>
+  <td class="l">${r.tags.map(t => `<span class="tag t-${t}">${t}</span>`).join("") || "<span style='color:var(--muted)'>—</span>"}</td>
+</tr>`).join("");
+
+$("pairs").innerHTML = D.pairs.map(p => {
+  const pct = p.rows ? Math.round(100 * p.passing / p.rows) : 0;
+  return `<div class="r"><span class="nm">${p.pair}</span>
+    <span class="n">${p.passing}<span style="color:var(--muted);font-weight:400">/${p.rows}</span></span>
+    <span class="pct">${pct}%</span></div>`;
+}).join("");
+
+$("reject").innerHTML = Object.entries(D.reject).map(([k, v]) =>
+  `<div class="r"><span class="nm">${k.replace(/\[|\]|'/g, "")}</span><span class="n">${v}</span><span class="pct"></span></div>`
+).join("");
+
+$("foot").innerHTML =
+  `<p><b>Read this with the limits in mind.</b> The cost model assumes fills at the touch, and the
+   open-interest floor is a liquidity proxy rather than a depth model — so the widest spreads are
+   the least trustworthy, which is the opposite of how they sort.</p>
+   <p>A <code>TIMING</code> flag means breakeven arrives sooner than the slower leg's funding
+   settlement, so the edge is real only if you hold past that snapshot. Hyperliquid and RISEx pay
+   hourly; Lighter and Variational settle on 8-hour boundaries and pay nothing unless you are
+   holding at the mark.</p>
+   <p>Generated ${new Date(D.generated * 1000).toISOString().replace("T", " ").slice(0, 16)} UTC
+   from ${D.runs.length} scan${D.runs.length === 1 ? "" : "s"} spanning ${D.span_h} h.
+   Equity, ETF and commodity perps are excluded by default.</p>`;
+</script>
