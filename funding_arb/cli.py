@@ -114,6 +114,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--snapshot-root", default=".")
     args = p.parse_args(argv)
 
+    # argparse type=float accepts 0 and negatives, and both corrupt the ranking
+    # silently rather than loudly: hold_days divides the cost term, so 0 raises
+    # ZeroDivisionError deep inside rank() and a negative value flips the
+    # round-trip cost into a CREDIT — a 50% gross spread reports 53.1% net and
+    # passes every gate. A negative OI floor disables the liquidity gate outright.
+    if args.hold_days <= 0:
+        print(f"error: --hold-days must be greater than 0, got {args.hold_days:g} "
+              f"(0 divides by zero in the net-APR term; a negative value turns the "
+              f"round-trip cost into a credit)", file=sys.stderr)
+        return 2
+    if args.min_oi < 0:
+        print(f"error: --min-oi must not be negative, got {args.min_oi:g} "
+              f"(a negative floor disables the liquidity gate entirely)",
+              file=sys.stderr)
+        return 2
+
     quotes, references, failed, ref_failed = collect(ADAPTERS(), strict=not args.json)
 
     quotes, stale = drop_stale(quotes, now=time.time(), max_age_s=args.max_age)

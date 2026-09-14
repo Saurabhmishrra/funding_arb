@@ -45,7 +45,9 @@ def append_snapshot(rows: list[RankedRow], run_id: str, root: pathlib.Path) -> p
     """Append one line per row to snapshots/YYYY-MM.jsonl. Write-only."""
     directory = pathlib.Path(root) / "snapshots"
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{time.strftime('%Y-%m')}.jsonl"
+    # UTC, because row_to_record stamps ts as a UTC epoch. Local time would file
+    # rows into the wrong month's bucket for up to a day either side of a boundary.
+    path = directory / f"{time.strftime('%Y-%m', time.gmtime())}.jsonl"
     with path.open("a", encoding="utf-8") as fh:
         for r in rows:
             fh.write(json.dumps(row_to_record(r, run_id)) + "\n")

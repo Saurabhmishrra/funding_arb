@@ -4,6 +4,7 @@ import statistics
 from dataclasses import dataclass, field
 
 from funding_arb.venues.base import FundingQuote
+from funding_arb.venues.lighter import EIGHT_HOUR_TO_APR
 
 # One quantity from two independent sources — tight band.
 HL_CROSS_BAND = (0.75, 1.33)
@@ -100,7 +101,9 @@ def calibrate(
         anchor = float("nan")
         skipped.append("binance BTC anchor (no reference rates)")
     else:
-        anchor = binance_btc / 1095
+        # the reference arrives already annualized by the same constant, so back it
+        # out with that constant rather than a second hardcoded copy of it
+        anchor = binance_btc / EIGHT_HOUR_TO_APR
         if not (BINANCE_ANCHOR_BAND[0] <= anchor <= BINANCE_ANCHOR_BAND[1]):
             failures.append(
                 f"binance BTC 8h anchor {anchor:.3e} outside {BINANCE_ANCHOR_BAND}"

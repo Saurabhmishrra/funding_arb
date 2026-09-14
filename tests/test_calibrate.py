@@ -80,3 +80,18 @@ def test_unit_drift_still_caught_without_references(all_quotes):
               for q in all_quotes]
     with pytest.raises(CalibrationError, match="variational"):
         calibrate(broken, {})
+
+def test_binance_anchor_backs_out_lighters_own_unit_constant():
+    """The reference arrives already annualized by Lighter's 8h constant, so the
+    anchor must divide by that same constant, not by a second hardcoded copy that
+    could drift away from it."""
+    import pytest
+    from funding_arb import calibrate as cal
+    from funding_arb.venues.lighter import EIGHT_HOUR_TO_APR
+
+    assert cal.EIGHT_HOUR_TO_APR == EIGHT_HOUR_TO_APR == 1095
+    eight_hour_rate = 9.134e-05                      # Binance's classic 0.01%/8h floor
+    refs = {"binance": {"BTC": eight_hour_rate * EIGHT_HOUR_TO_APR}}
+    report = cal.calibrate([], refs, strict=False)
+    assert report.binance_anchor == pytest.approx(eight_hour_rate)
+    assert report.ok

@@ -64,3 +64,71 @@ def test_http_json_raises_after_exhausting_attempts():
 
     with pytest.raises(RuntimeError, match="failed after 3 attempts"):
         http_json("https://x.test", opener=opener, sleep=lambda s: None)
+
+
+def _capturing_opener(seen, body=b'{"ok": true}'):
+    def opener(req, timeout):
+        seen["data"] = req.data
+        seen["method"] = req.get_method()
+        seen["url"] = req.full_url
+        seen["headers"] = dict(req.header_items())
+
+        class R:
+            def read(self):
+                return body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        return R()
+    return opener
+
+
+def test_post_request_carries_the_payload_as_a_body():
+    """Hyperliquid is POST-only. Dropping data= would break that venue live while
+    every offline test kept passing, because nothing exercised the POST branch."""
+    import json as _json
+    seen = {}
+    out = http_json("https://x.test", payload={"type": "metaAndAssetCtxs"},
+                    opener=_capturing_opener(seen))
+    assert out == {"ok": True}
+    assert seen["method"] == "POST"
+    assert seen["data"], "POST request must carry a body"
+    assert _json.loads(seen["data"]) == {"type": "metaAndAssetCtxs"}
+
+
+def test_get_request_has_no_body():
+    seen = {}
+    http_json("https://x.test", opener=_capturing_opener(seen))
+    assert seen["method"] == "GET"
+    assert seen["data"] is None
+
+
+def test_post_body_is_resent_on_every_retry():
+    """A retry that loses the body would fail against a POST-only venue."""
+    bodies = []
+
+    def opener(req, timeout):
+        bodies.append(req.data)
+        if len(bodies) < 2:
+            raise OSError("boom")
+
+        class R:
+            def read(self):
+                return b'{"ok": true}'
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        return R()
+
+    http_json("https://x.test", payload={"type": "meta"}, opener=opener,
+              sleep=lambda s: None)
+    assert len(bodies) == 2
+    assert all(b == bodies[0] and b for b in bodies)

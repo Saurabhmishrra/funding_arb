@@ -75,3 +75,41 @@ def test_strict_json_parsing_with_mirrored_rows(tmp_path):
     path = append_snapshot(rows, run_id="r2", root=tmp_path)
     for line in path.read_text().strip().splitlines():
         json.loads(line, parse_constant=_strict)
+
+def test_month_bucket_is_utc_not_local_time(tmp_path, monkeypatch):
+    """row_to_record stamps ts as a UTC epoch, so the month bucket must be UTC too.
+
+    With local time, rows written within a day either side of a month boundary land
+    in the wrong month's file and any later persistence study silently mis-buckets
+    them.
+    """
+    import calendar, time as _time
+    import funding_arb.store as store
+
+    # 2026-10-01 03:00 UTC — still 2026-09-30 in any US timezone
+    epoch = calendar.timegm((2026, 10, 1, 3, 0, 0, 0, 0, 0))
+
+    class _FrozenTime:
+        @staticmethod
+        def gmtime(secs=None):
+            return _time.gmtime(epoch)
+
+        @staticmethod
+        def localtime(secs=None):
+            return _time.localtime(epoch)
+
+        @staticmethod
+        def strftime(fmt, t=None):
+            assert t is not None, "bucket must come from an explicit UTC time tuple"
+            return _time.strftime(fmt, t)
+
+        @staticmethod
+        def time():
+            return epoch
+
+    monkeypatch.setattr(store, "time", _FrozenTime)
+    path = store.append_snapshot(_rows(), run_id="r1", root=tmp_path)
+    assert path.name == "2026-10.jsonl"
+
+    rec = json.loads(path.read_text().splitlines()[0])
+    assert _time.strftime("%Y-%m", _time.gmtime(rec["ts"])) == path.stem
