@@ -19,6 +19,8 @@ class HyperliquidAdapter:
 
     def parse(self, raw: Any, now: float) -> list[FundingQuote]:
         universe, ctxs = raw[0]["universe"], raw[1]
+        if len(universe) != len(ctxs):
+            raise ValueError("Hyperliquid metadata/context length mismatch")
         out: list[FundingQuote] = []
         for asset, ctx in zip(universe, ctxs):
             if asset.get("isDelisted"):
@@ -40,6 +42,7 @@ class HyperliquidAdapter:
                     next_funding_time_ms=None,
                     quoted_spread_bps=None,
                     fetched_at=now,
+                    rate_basis_s=3600,
                 )
             )
         return out

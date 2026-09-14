@@ -46,8 +46,10 @@ class LighterAdapter:
 
     def fetch(self) -> list[FundingQuote]:
         funding = http_json(FUNDING_URL)
+        fetched_at = time.time()
+        self._funding_raw = funding
         books = http_json(BOOKS_URL)
-        return self.parse(funding, books, now=time.time())
+        return self.parse(funding, books, now=fetched_at)
 
     def parse(self, funding_raw: Any, books_raw: Any, now: float) -> list[FundingQuote]:
         books = {b["symbol"]: b for b in books_raw.get("order_book_details", [])}
@@ -58,6 +60,10 @@ class LighterAdapter:
             book = books.get(row["symbol"])
             if book is None:
                 continue  # no mark price means no usable notional
+            if (book.get("status", "active") != "active"
+                    or book.get("market_type", "perp") != "perp"
+                    or book.get("market_config", {}).get("force_reduce_only")):
+                continue
             base, mult = canon_symbol(row["symbol"])
             mark = float(book.get("mark_price") or 0.0)
             oi = float(book.get("open_interest") or 0.0) * mark
@@ -70,13 +76,14 @@ class LighterAdapter:
                     asset_class="unknown",
                     apr=float(row["rate"]) * EIGHT_HOUR_TO_APR,
                     native_rate=float(row["rate"]),
-                    native_interval_s=28800,
+                    native_interval_s=3600,
                     mark_price=mark,
                     open_interest_usd=oi,
                     next_funding_time_ms=None,
                     quoted_spread_bps=None,
                     fetched_at=now,
                     taker_fee=taker_fee_fraction(book),
+                    rate_basis_s=28800,
                 )
             )
         return out
@@ -96,4 +103,5 @@ class LighterAdapter:
         return dict(refs)
 
     def fetch_references(self) -> dict[str, dict[str, float]]:
-        return self.reference_rates(http_json(FUNDING_URL))
+        raw = getattr(self, "_funding_raw", None)
+        return self.reference_rates(raw if raw is not None else http_json(FUNDING_URL))

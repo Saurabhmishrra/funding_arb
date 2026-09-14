@@ -16,9 +16,11 @@ TAKER_FEE: dict[str, float] = {
 def leg_cost(q: FundingQuote) -> float:
     """Cost of crossing on one venue, one side, as a fraction of notional."""
     if q.venue == "variational":
-        # No explicit fee — the cost is the quoted spread.
+        # base_spread_bps is the full bid/ask width (corroborated by quotes.base).
+        # Crossing once costs half the width relative to midpoint. This excludes
+        # hedging costs and size impact; it is only an indicative base cost.
         bps = q.quoted_spread_bps if q.quoted_spread_bps is not None else FALLBACK_SPREAD_BPS
-        return bps / 1e4
+        return bps / 2e4
     if q.taker_fee is not None:
         return q.taker_fee  # what the venue charges right now beats our constant
     return TAKER_FEE[q.venue]  # unknown venue raises rather than reading as free

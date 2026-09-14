@@ -48,11 +48,15 @@ class VariationalAdapter:
                     native_rate=float(listing["funding_rate"]),
                     native_interval_s=int(listing.get("funding_interval_s") or 28800),
                     mark_price=mark,
-                    open_interest_usd=(long_oi + short_oi) / 2 * mark,
+                    # Already USDC, not token quantities. The platform total is
+                    # twice the sum of these taker sides (OLP is counterparty).
+                    # Use one-sided economic OI, comparable to order-book venues.
+                    open_interest_usd=long_oi + short_oi,
                     next_funding_time_ms=None,
                     quoted_spread_bps=(float(spread) if spread is not None
                                        else FALLBACK_SPREAD_BPS),
                     fetched_at=now,
+                    rate_basis_s=365 * 86400,
                 )
             )
         return out

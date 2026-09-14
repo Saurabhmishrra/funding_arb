@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 import urllib.request
 from dataclasses import dataclass
@@ -27,6 +28,26 @@ class FundingQuote:
     # The venue's own taker fee for this market, as a fraction of notional, when it
     # publishes one. None means "not quoted" — costs.py then falls back to a constant.
     taker_fee: float | None = None
+    # Rate quotation basis is separate from the cash-payment interval.
+    # Variational quotes annualized; Lighter's comparison feed quotes per 8h.
+    rate_basis_s: int | None = None
+
+    def __post_init__(self):
+        for name in ("apr", "native_rate", "mark_price", "fetched_at"):
+            if not math.isfinite(getattr(self, name)):
+                raise ValueError(f"{self.venue} {self.venue_symbol}: invalid {name}")
+        if self.mark_price <= 0 or self.multiplier <= 0 or self.native_interval_s <= 0:
+            raise ValueError(f"{self.venue} {self.venue_symbol}: nonpositive price/interval/multiplier")
+        for name in ("open_interest_usd", "quoted_spread_bps", "taker_fee"):
+            value = getattr(self, name)
+            if value is not None and (not math.isfinite(value) or value < 0):
+                raise ValueError(f"{self.venue} {self.venue_symbol}: invalid {name}")
+        if self.rate_basis_s is not None and self.rate_basis_s <= 0:
+            raise ValueError("rate_basis_s must be positive")
+        if self.next_funding_time_ms is not None and (
+            not math.isfinite(self.next_funding_time_ms) or self.next_funding_time_ms < 0
+        ):
+            raise ValueError("invalid next_funding_time_ms")
 
 
 class VenueAdapter(Protocol):

@@ -70,9 +70,17 @@ class RisexAdapter:
         return False
 
     def parse(self, raw: Any, now: float) -> list[FundingQuote]:
+        cached_at = raw["data"].get("cached_at")
+        # This field is seconds (unlike market timestamps, which are ns).
+        # Preserve server cache age instead of making old data fresh on every GET.
+        source_time = float(cached_at) if cached_at is not None else now
+        if source_time > now + 5 and now > 0:
+            raise ValueError("RISEx cache timestamp is in the future")
+        fetched_at = min(now, source_time)
         out: list[FundingQuote] = []
         for m in raw["data"]["markets"]:
-            if not m.get("active"):
+            if (not m.get("active") or m.get("reduce_only") or m.get("post_only")
+                    or m.get("config", {}).get("unlocked") is False):
                 continue
             if not self._selfcheck_ok(m):
                 continue
@@ -93,7 +101,8 @@ class RisexAdapter:
                     open_interest_usd=float(m.get("open_interest") or 0.0) * mark,
                     next_funding_time_ms=(int(nft) // 1_000_000) if nft else None,
                     quoted_spread_bps=None,
-                    fetched_at=now,
+                    fetched_at=fetched_at,
+                    rate_basis_s=3600,
                 )
             )
         return out
