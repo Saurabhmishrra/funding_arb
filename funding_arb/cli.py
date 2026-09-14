@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import pathlib
 import sys
 import time
@@ -24,20 +25,61 @@ def ADAPTERS():
 
 
 def collect(adapters, *, strict: bool = True):
-    """Fetch every venue. One failure degrades to the rest and is reported by name."""
+    """Fetch every venue. One failure degrades to the rest and is reported by name.
+
+    Quotes and reference rates are fetched independently. They are different
+    endpoints answering different questions, so a venue whose quotes arrived is NOT
+    a failed venue just because its reference feed did not — reporting it as failed
+    while its quotes build hundreds of rows is a lie about what the run contains.
+    Returns (quotes, references, failed, reference_failed).
+    """
     quotes: list[FundingQuote] = []
     references: dict[str, dict[str, float]] = {}
     failed: list[str] = []
+    ref_failed: list[str] = []
     for adapter in adapters:
         try:
             quotes.extend(adapter.fetch())
-            if hasattr(adapter, "fetch_references"):
-                references = adapter.fetch_references()
         except Exception as exc:  # noqa: BLE001 - one venue must not sink the run
             failed.append(adapter.name)
             if strict:
                 print(f"warning: {adapter.name} failed: {exc}", file=sys.stderr)
-    return quotes, references, failed
+        if not hasattr(adapter, "fetch_references"):
+            continue
+        try:
+            for exchange, rates in adapter.fetch_references().items():
+                # merge, never assign: a second reference-producing adapter must not
+                # erase the first one's rates
+                references.setdefault(exchange, {}).update(rates)
+        except Exception as exc:  # noqa: BLE001
+            ref_failed.append(adapter.name)
+            if strict:
+                print(f"warning: {adapter.name} reference rates failed: {exc}",
+                      file=sys.stderr)
+    return quotes, references, failed, ref_failed
+
+
+def _json_num(x):
+    """NaN and +-inf are not JSON. json.dumps emits them as bare NaN/Infinity, which
+    strict parsers (Go, serde, JSON.parse) reject outright — and this JSON is the
+    seam a later executor reads. None is the honest encoding of "not available".
+    """
+    return x if isinstance(x, float) and math.isfinite(x) else (
+        x if isinstance(x, int) else None)
+
+
+def _fmt_calibration(report) -> str:
+    """Calibration status for humans. A skipped check is NOT a passed check, so the
+    header says so: report.ok is only "no failures", and a run where both primary
+    guards never executed must not read like one where they passed.
+    """
+    head = "calibration: ok" if report.ok else "calibration: FAILED"
+    if report.skipped:
+        head += f"  [{len(report.skipped)} check(s) SKIPPED — not verified]"
+    lines = [head, report.render()]
+    for failure in report.failures:
+        lines.append(f"  failure: {failure}")
+    return "\n".join(lines)
 
 
 def _fmt_table(ranked, limit: int) -> str:
@@ -72,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--snapshot-root", default=".")
     args = p.parse_args(argv)
 
-    quotes, references, failed = collect(ADAPTERS(), strict=not args.json)
+    quotes, references, failed, ref_failed = collect(ADAPTERS(), strict=not args.json)
 
     quotes, stale = drop_stale(quotes, now=time.time(), max_age_s=args.max_age)
     if stale:
@@ -108,17 +150,25 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({
             "run_id": run_id,
             "failed_venues": failed,
+            "reference_failed_venues": ref_failed,
             "calibration": {
                 "ok": report.ok,
-                "hl_cross_ratio": report.hl_cross_ratio,
-                "binance_anchor": report.binance_anchor,
-                "ratios": report.ratios,
+                "hl_cross_ratio": _json_num(report.hl_cross_ratio),
+                "binance_anchor": _json_num(report.binance_anchor),
+                "ratios": {k: _json_num(v) for k, v in report.ratios.items()},
+                "skipped": list(report.skipped),
+                "failures": list(report.failures),
             },
             "rows": [row_to_record(r, run_id) for r in ranked],
         }, indent=2))
     else:
         if failed:
             print(f"degraded: {', '.join(failed)} unavailable\n", file=sys.stderr)
+        if ref_failed:
+            print(f"reference rates unavailable from: {', '.join(ref_failed)} "
+                  f"— calibration checks below may be skipped\n", file=sys.stderr)
+        print(_fmt_calibration(report))
+        print()
         print(_fmt_table(ranked, args.limit))
     return 0
 
