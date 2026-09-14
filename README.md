@@ -56,3 +56,18 @@ or no usable venue; `3` conversion calibration failure. No signal rows are emitt
 on code 3, but a run-status file records the failure unless `--no-snapshot` is set.
 
 See [the audit](docs/AUDIT-2026-09-14.md) for findings, evidence and recommended next work.
+
+## Live local view
+
+    python3 serve_live.py                 # http://127.0.0.1:8787, rescans every 60s
+    python3 serve_live.py --interval 30   # faster; 15s is the floor (venue rate limits)
+
+Rescans all four venues on a timer and reloads the page when the data changes.
+Scans are held in memory and never written to `snapshots/` — at a 60s cadence that
+would be roughly half a gigabyte a day. The hourly collector remains the sole owner
+of persisted history, which is what the persistence panel reads.
+
+The published page and the live view render from the same template but treat
+staleness differently: a live view that stops updating hides its candidates after
+120 seconds, because there is a fault; a published snapshot is expected to be
+minutes old and is stamped with its age instead.

@@ -223,19 +223,42 @@ $("foot").innerHTML =
    from ${D.runs.length} scan${D.runs.length === 1 ? "" : "s"} spanning ${D.span_h} h.
    Equity, ETF and commodity perps are excluded by default.</p>`;
 const updateSafety = () => {
-  const stale = Date.now()/1000 - (D.data_t ?? D.latest_t) > 120;
+  const age = Date.now()/1000 - (D.data_t ?? D.latest_t);
+  const live = D.mode === "live";
+  const stale = age > 120;
   $("strip").querySelector(".v").textContent = ago(D.latest_t);
   const failed = D.status && (D.status.state === "failed" || D.status.rows === 0);
   const legacy = D.schema_version !== 2;
+  // A live view polls, so anything past one refresh cycle is a fault and the rows
+  // come down. A published snapshot is EXPECTED to be minutes old — hiding its
+  // table would blank the page almost always, so it is stamped with an age instead.
+  const hide = failed || legacy || (live && stale);
   $("safety").textContent = legacy ? "Legacy calculations: regenerate a scan with the audited collector."
-    : failed ? "Latest collection failed or returned no pairs. Historical candidates are hidden."
-    : stale ? "STALE SCAN — older than 120 seconds. Refresh the collector before considering any candidate."
-    : "Indicative screen only — execution and realized profitability have not been verified.";
+    : failed ? "Latest collection failed or returned no pairs. Candidates are hidden."
+    : (live && stale) ? "STALE — collector has not reported in over 120 seconds. Candidates hidden."
+    : live ? "Live view, polling continuously. Indicative screen only — execution and realized profitability have not been verified."
+    : `Snapshot taken ${ago(D.data_t ?? D.latest_t)}, not a live quote — re-check each venue before acting. Indicative screen only; execution and realized profitability have not been verified.`;
   if (D.status?.failed_venues?.length) $("safety").textContent += " Unavailable: " + D.status.failed_venues.join(", ");
   if (D.status?.calibration_warnings?.length || D.status?.calibration_skipped?.length)
     $("safety").textContent += " Calibration has warnings or skipped checks; inspect collector output.";
-  $("tbody").hidden = stale || failed || legacy;
+  $("safety").style.opacity = (live && !stale) ? ".75" : "1";
+  $("tbody").hidden = hide;
 };
 updateSafety();
-setInterval(updateSafety, 30000);
+setInterval(updateSafety, 15000);
+
+// Live mode: the local server polls the venues on its own cadence; the page just
+// pulls whatever it has. Reloading on new data keeps the render path identical to
+// the published one instead of duplicating it here.
+if (D.mode === "live") {
+  let lastT = D.latest_t;
+  setInterval(async () => {
+    try {
+      const r = await fetch("/api/data", {cache: "no-store"});
+      if (!r.ok) return;
+      const n = await r.json();
+      if (n.latest_t && n.latest_t !== lastT) location.reload();
+    } catch (e) { /* server down — the staleness banner already says so */ }
+  }, 5000);
+}
 </script>

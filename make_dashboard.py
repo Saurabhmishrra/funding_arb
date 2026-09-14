@@ -36,8 +36,20 @@ def load_runs() -> tuple[list[str], dict, dict]:
     return [r for r, _ in kept], {r: t for r, t in kept}, by_run
 
 
-def build_data() -> dict:
+def build_data(live: list[dict] | None = None,
+               live_status: dict | None = None) -> dict:
+    """Aggregate snapshot history into the shape the page renders.
+
+    `live` is an in-memory record set from a scan that was NOT written to disk —
+    the live server polls far too often to persist every scan, so it hands its
+    latest run in here and lets the on-disk history supply persistence.
+    """
     runs, times, by_run = load_runs()
+    if live:
+        rid = live[0]["run_id"]
+        by_run[rid] = live
+        times[rid] = min(x["ts"] for x in live)
+        runs = [r for r in runs if r != rid] + [rid]
     if not runs:
         raise SystemExit("no snapshots yet — run `python3 -m funding_arb.cli` first")
 
@@ -56,8 +68,11 @@ def build_data() -> dict:
         history.append(d)
 
     latest = by_run[runs[-1]]
-    status_path = os.path.join(HERE, "snapshots", "latest-run.json")
-    status = json.load(open(status_path)) if os.path.exists(status_path) else None
+    if live:
+        status = live_status
+    else:
+        status_path = os.path.join(HERE, "snapshots", "latest-run.json")
+        status = json.load(open(status_path)) if os.path.exists(status_path) else None
     current = not status or status.get("run_id") == runs[-1]
     top = sorted((x for x in latest if x["passes"] and current), key=lambda x: -x["net_apr"])[:18]
 
@@ -85,6 +100,7 @@ def build_data() -> dict:
 
     return {
         "generated": int(time.time()),
+        "mode": "live" if live else "snapshot",
         "schema_version": latest[0].get("schema_version", 1),
         "status": status,
         "hold_days": latest[0].get("hold_days"),
