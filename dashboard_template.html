@@ -5,19 +5,12 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap">
 <style>
 :root{
+  /* Deliberately single-theme: this page is warm paper in every context. The
+     host composites over its own ground, so every surface is painted here. */
+  color-scheme: light;
   --ground:#f7f5f1; --surface:#fffefc; --sunk:#efebe3; --ink:#1b1a17; --ink2:#55504a;
   --muted:#8b8378; --line:#ddd6cb; --accent:#a3621b; --accent-soft:#f2e3ca;
   --short:#2a6b7d; --long:#a3472a; --warn:#87681c; --good:#3d6b45;
-}
-@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){
-  --ground:#11141d; --surface:#171b26; --sunk:#1d2330; --ink:#e9e5dd; --ink2:#a8a397;
-  --muted:#6e6b63; --line:#272e3c; --accent:#d4933f; --accent-soft:#3a2c17;
-  --short:#55a3b6; --long:#c8704f; --warn:#c9a94e; --good:#6fa87a;
-}}
-:root[data-theme="dark"]{
-  --ground:#11141d; --surface:#171b26; --sunk:#1d2330; --ink:#e9e5dd; --ink2:#a8a397;
-  --muted:#6e6b63; --line:#272e3c; --accent:#d4933f; --accent-soft:#3a2c17;
-  --short:#55a3b6; --long:#c8704f; --warn:#c9a94e; --good:#6fa87a;
 }
 *{box-sizing:border-box}
 body{background:var(--ground);color:var(--ink);
