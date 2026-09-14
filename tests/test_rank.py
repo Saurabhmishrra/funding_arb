@@ -39,6 +39,7 @@ def test_timing_tag_when_breakeven_shorter_than_slow_leg():
     r = out[0]
     assert r.breakeven_days < r.min_hold_days
     assert "TIMING" in r.tags
+    assert r.passes is True  # tags annotate without gating
 
 def test_no_timing_tag_when_breakeven_exceeds_settlement():
     out = _rank([_q("hyperliquid", "X", 0.05, interval=3600),
@@ -66,14 +67,18 @@ def test_rwa_excluded_by_default_and_included_on_request():
 def test_unknown_class_excluded_by_default():
     quotes = [_q("lighter", "WIF", 0.4, cls="unknown"), _q("risex", "WIF", 0.0, cls="unknown")]
     assert _rank(quotes)[0].passes is False
+    # Flag enables non-crypto (both "unknown" and "rwa"): spec mandate per project definition
+    assert _rank(quotes, include_rwa=True)[0].passes is True
 
 def test_suspect_tag_on_absurd_spread():
     out = _rank([_q("lighter", "X", SUSPECT_APR + 1.0), _q("risex", "X", 0.0)])
     assert "SUSPECT" in out[0].tags
+    assert out[0].passes is True  # tags annotate without gating
 
 def test_zero_leg_tagged():
     out = _rank([_q("lighter", "X", 0.4), _q("risex", "X", 0.0)])
     assert "ZERO_LEG" in out[0].tags
+    assert out[0].passes is True  # tags annotate without gating
 
 def test_mirrored_rows_never_pass():
     out = _rank([_q("hyperliquid", "X", 0.05), _q("variational", "X", 0.05, spread=1.0)])
