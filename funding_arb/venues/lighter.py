@@ -64,3 +64,6 @@ class LighterAdapter:
             base, _ = canon_symbol(row["symbol"])
             refs[ex][base] = float(row["rate"]) * EIGHT_HOUR_TO_APR
         return dict(refs)
+
+    def fetch_references(self) -> dict[str, dict[str, float]]:
+        return self.reference_rates(http_json(FUNDING_URL))
