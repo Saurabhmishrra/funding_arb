@@ -73,7 +73,7 @@ def test_unknown_class_excluded_by_default():
 def test_suspect_tag_on_absurd_spread():
     out = _rank([_q("lighter", "X", SUSPECT_APR + 1.0), _q("risex", "X", 0.0)])
     assert "SUSPECT" in out[0].tags
-    assert out[0].passes is True  # tags annotate without gating
+    assert out[0].passes is False
 
 def test_zero_leg_tagged():
     out = _rank([_q("lighter", "X", 0.4), _q("risex", "X", 0.0)])

@@ -18,8 +18,8 @@ def test_lighter_is_zero_fee():
     assert leg_cost(_q("lighter")) == 0.0
     assert TAKER_FEE["lighter"] == 0.0
 
-def test_variational_cost_is_its_quoted_spread():
-    assert leg_cost(_q("variational", spread_bps=1.08)) == pytest.approx(1.08 / 1e4)
+def test_variational_crossing_cost_is_half_the_full_spread():
+    assert leg_cost(_q("variational", spread_bps=1.08)) == pytest.approx(1.08 / 2e4)
 
 def test_variational_without_spread_is_not_free():
     cost = leg_cost(_q("variational", spread_bps=None))
@@ -59,4 +59,4 @@ def test_live_fee_is_charged_on_both_legs_of_the_round_trip():
 
 def test_variational_spread_still_wins_over_any_taker_fee():
     # variational's cost is the quoted spread, not a fee line
-    assert leg_cost(_q("variational", spread_bps=1.08, taker_fee=0.0)) == pytest.approx(1.08 / 1e4)
+    assert leg_cost(_q("variational", spread_bps=1.08, taker_fee=0.0)) == pytest.approx(1.08 / 2e4)

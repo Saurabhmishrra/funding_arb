@@ -133,7 +133,7 @@ def test_references_from_two_adapters_are_merged_not_overwritten():
                 _Refs("b", {"bybit": {"ETH": 2.0}, "binance": {"SOL": 3.0}})]
     _, refs, failed, ref_failed = collect(adapters, strict=False)
     assert refs == {"binance": {"BTC": 1.0, "SOL": 3.0}, "bybit": {"ETH": 2.0}}
-    assert failed == [] and ref_failed == []
+    assert failed == ["a", "b"] and ref_failed == []
 
 def test_skipped_calibration_checks_are_surfaced_in_json(tmp_path, monkeypatch, capsys,
                                                          hl_raw, lighter_funding_raw,
@@ -226,8 +226,9 @@ def test_negative_hold_days_would_have_credited_the_cost():
                             quoted_spread_bps=None, fetched_at=0.0)
 
     rows = _pairs([q("lighter", 0.50), q("risex", 0.0)])
-    assert _rank(rows, hold_days=-7.0, now_ms=0)[0].net_apr > 0.50  # cost became a credit
-    with pytest.raises(ZeroDivisionError):
+    with pytest.raises(ValueError, match="hold_days"):
+        _rank(rows, hold_days=-7.0, now_ms=0)
+    with pytest.raises(ValueError, match="hold_days"):
         _rank(rows, hold_days=0.0, now_ms=0)
 
 
@@ -240,21 +241,25 @@ def test_calibration_failure_exits_3_and_emits_no_rows(tmp_path, monkeypatch, ca
     """The most safety-critical path in the branch: if the unit constants cannot be
     verified, emit nothing at all rather than plausible-looking numbers.
 
-    Driven through the real calibrate() with a Binance anchor far outside its band,
+    Driven through the real calibrate() with a corrupted APR conversion,
     not a stubbed exception, so the guard itself is exercised.
     """
     from funding_arb.venues import lighter
     _fixture_run(monkeypatch, hl_raw, lighter_funding_raw, lighter_books_raw,
                  variational_raw, risex_raw)
-    monkeypatch.setattr(lighter.LighterAdapter, "fetch_references",
-                        lambda self: {"binance": {"BTC": 100.0}})
+    import dataclasses
+    original = lighter.LighterAdapter.fetch
+    monkeypatch.setattr(lighter.LighterAdapter, "fetch",
+                        lambda self: [dataclasses.replace(q, apr=q.apr * 8)
+                                      for q in original(self)])
 
     rc = main(["--snapshot-root", str(tmp_path), "--max-age", "1e12"])
     assert rc == 3
     cap = capsys.readouterr()
     assert "refusing to emit signals" in cap.err
     assert cap.out == "", "no table may be printed when calibration fails"
-    assert not (tmp_path / "snapshots").exists(), "no snapshot may be written"
+    assert not list((tmp_path / "snapshots").glob("*.jsonl")), "no signal snapshot may be written"
+    assert json.loads((tmp_path / "snapshots/latest-run.json").read_text())["state"] == "failed"
 
 def test_calibration_failure_exits_3_in_json_mode_too(tmp_path, monkeypatch, capsys,
                                                       hl_raw, lighter_funding_raw,
@@ -263,8 +268,11 @@ def test_calibration_failure_exits_3_in_json_mode_too(tmp_path, monkeypatch, cap
     from funding_arb.venues import lighter
     _fixture_run(monkeypatch, hl_raw, lighter_funding_raw, lighter_books_raw,
                  variational_raw, risex_raw)
-    monkeypatch.setattr(lighter.LighterAdapter, "fetch_references",
-                        lambda self: {"binance": {"BTC": 100.0}})
+    import dataclasses
+    original = lighter.LighterAdapter.fetch
+    monkeypatch.setattr(lighter.LighterAdapter, "fetch",
+                        lambda self: [dataclasses.replace(q, apr=q.apr * 8)
+                                      for q in original(self)])
     rc = main(["--json", "--snapshot-root", str(tmp_path), "--max-age", "1e12"])
     assert rc == 3
     assert capsys.readouterr().out == ""

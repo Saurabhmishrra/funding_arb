@@ -31,14 +31,14 @@ def test_missing_spread_falls_back_conservatively():
     assert q.quoted_spread_bps == FALLBACK_SPREAD_BPS
     assert FALLBACK_SPREAD_BPS > 0, "a missing cost must never read as free"
 
-def test_open_interest_averages_long_and_short(variational_raw):
+def test_open_interest_is_usdc_and_reconciles_to_platform_total(variational_raw):
     quotes = VariationalAdapter().parse(variational_raw, now=0.0)
-    btc = [q for q in quotes if q.base == "BTC"][0]
-    listing = [L for L in variational_raw["listings"] if L["ticker"] == "BTC"][0]
-    expected = ((float(listing["open_interest"]["long_open_interest"])
-                 + float(listing["open_interest"]["short_open_interest"])) / 2
-                * float(listing["mark_price"]))
-    assert btc.open_interest_usd == pytest.approx(expected)
+    btc = next(q for q in quotes if q.base == "BTC")
+    assert btc.open_interest_usd == pytest.approx(150_548_143.44389677)
+    # Platform counts taker and OLP sides; economic OI counts each contract once.
+    assert sum(q.open_interest_usd for q in quotes) * 2 == pytest.approx(
+        float(variational_raw["open_interest"]))
+
 
 def test_fallback_spread_sits_at_or_above_the_observed_p90(variational_raw):
     """Measured off the committed payload rather than assumed.

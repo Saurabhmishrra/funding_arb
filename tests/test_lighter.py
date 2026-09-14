@@ -7,7 +7,8 @@ def test_eth_apr_uses_eight_hour_constant(lighter_funding_raw, lighter_books_raw
     quotes = LighterAdapter().parse(lighter_funding_raw, lighter_books_raw, now=0.0)
     eth = [q for q in quotes if q.base == "ETH"][0]
     assert eth.native_rate == pytest.approx(9.6e-05)
-    assert eth.native_interval_s == 28800
+    assert eth.native_interval_s == 3600
+    assert eth.rate_basis_s == 28800
     assert eth.apr == pytest.approx(9.6e-05 * 1095)   # ~0.10512
     assert EIGHT_HOUR_TO_APR == 1095
 
