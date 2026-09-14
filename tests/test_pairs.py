@@ -47,3 +47,13 @@ def test_all_venue_combinations_enumerated():
 
 def test_symbol_on_one_venue_produces_no_row():
     assert enumerate_pairs([_q("hyperliquid", "LONELY", 0.5)]) == []
+
+def test_else_branch_when_later_venue_has_higher_apr():
+    # After sorting by venue name, 'lighter' (lower APR) comes before 'risex' (higher APR).
+    # The ternary's else branch must execute to correctly assign risex as short_venue.
+    rows = enumerate_pairs([_q("lighter", "ETH", 0.02), _q("risex", "ETH", 0.08)])
+    assert len(rows) == 1
+    r = rows[0]
+    assert r.short_venue == "risex"    # higher APR, must be short
+    assert r.long_venue == "lighter"   # lower APR, must be long
+    assert r.gross_apr == pytest.approx(0.06)
