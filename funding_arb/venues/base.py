@@ -24,6 +24,9 @@ class FundingQuote:
     next_funding_time_ms: int | None
     quoted_spread_bps: float | None
     fetched_at: float
+    # The venue's own taker fee for this market, as a fraction of notional, when it
+    # publishes one. None means "not quoted" — costs.py then falls back to a constant.
+    taker_fee: float | None = None
 
 
 class VenueAdapter(Protocol):

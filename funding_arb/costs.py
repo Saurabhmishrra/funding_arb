@@ -3,7 +3,9 @@ from __future__ import annotations
 from funding_arb.venues.base import FundingQuote
 from funding_arb.venues.variational import FALLBACK_SPREAD_BPS
 
-# Taker fees as decimals. Lighter's zero is confirmed from its own API.
+# Fallback taker fees as fractions of notional, used only when the venue does not
+# publish a live fee on the quote. Lighter's zero is its documented standard-account
+# rate; its live figure now arrives on FundingQuote.taker_fee and takes precedence.
 TAKER_FEE: dict[str, float] = {
     "hyperliquid": 0.00045,
     "lighter": 0.0,
@@ -17,6 +19,8 @@ def leg_cost(q: FundingQuote) -> float:
         # No explicit fee — the cost is the quoted spread.
         bps = q.quoted_spread_bps if q.quoted_spread_bps is not None else FALLBACK_SPREAD_BPS
         return bps / 1e4
+    if q.taker_fee is not None:
+        return q.taker_fee  # what the venue charges right now beats our constant
     return TAKER_FEE[q.venue]  # unknown venue raises rather than reading as free
 
 
