@@ -64,3 +64,11 @@ def test_mark_without_pending_fails(tmp_path):
     r = _run(script, "--mark-published")
     assert r.stdout.strip() == "NOTHING PENDING"
     assert r.returncode == 1
+
+
+def test_unknown_argument_is_rejected(tmp_path):
+    script = _setup(tmp_path)
+    r = _run(script, "--mark-publish")
+    assert r.returncode == 2
+    assert "UNKNOWN ARGUMENT: --mark-publish" in r.stderr
+    assert not (tmp_path / "out" / ".pending_publish").exists()

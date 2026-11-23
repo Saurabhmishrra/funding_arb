@@ -107,11 +107,11 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.92em;background:var(--sunk
     where you buy, the bid where you sell. Buying the cheaper venue and selling the dearer one pays
     only if prices meet before funding eats the gap. The reverse earns the funding and loses the gap
     when prices meet. Lighter and RISEx publish only a mark price.</p>
+    <p class="lede" id="gapage" style="margin-bottom:8px"></p>
     <div class="scroll">
       <table>
         <thead><tr>
-          <th class="l">Coin</th><th class="l">Buy on</th><th class="l">Sell on</th>
-          <th>Gap</th><th>Funding&nbsp;/h (buy&nbsp;·&nbsp;sell)</th><th>Net&nbsp;/h</th>
+          <th class="l">Coin</th><th>Gap</th><th class="l">Buy on</th><th class="l">Sell on</th><th>Funding&nbsp;/h (buy&nbsp;·&nbsp;sell)</th><th>Net&nbsp;/h</th>
           <th class="l">Funding eats the gap in</th><th class="l">Flags</th>
         </tr></thead>
         <tbody id="gapbody"></tbody>
@@ -227,7 +227,7 @@ const sgn = (x, d) => { const t = Math.abs(x).toFixed(d); return (+t === 0 ? "" 
 const px4 = x => Number(x) >= 1000 ? Math.round(Number(x)).toLocaleString("en-US") : Number(x).toPrecision(4);
 const hrs = x => String(x).replace(/\.0$/, "") + "h";
 const legCell = (venue, sym, px, base, cls) =>
-  `<td class="l leg ${cls}"><b>${esc(vn(venue))}</b>${sym.split(/[\/-]/)[0] !== base ? " (" + esc(sym) + ")" : ""} <span class="mono">${px4(px)}</span></td>`;
+  `<td class="l leg ${cls}"><b>${esc(vn(venue))}</b>${sym && sym.split(/[\/-]/)[0] !== base ? " (" + esc(sym) + ")" : ""} <span class="mono">${px4(px)}</span></td>`;
 const gapFlags = g => [
   ...g.intervals.map(i => ["interval", `${vn(i.venue)} now pays every ${hrs(i.now_h)} (was ${hrs(i.was_h)})`]),
   ...(g.mark ? [["mark", "mark price"]] : []),
@@ -241,9 +241,9 @@ const gapEats = g => g.funding === "pays" ? "funding pays you too"
 const G = D.gaps;
 $("gapbody").innerHTML = G.rows.map(g => `<tr>
   <td class="l sym">${esc(g.base)}</td>
+  <td class="net">${g.gap_pct.toFixed(1)}%</td>
   ${legCell(g.buy_venue, g.buy_symbol, g.buy_px, g.base, "l-v")}
   ${legCell(g.sell_venue, g.sell_symbol, g.sell_px, g.base, "s-v")}
-  <td class="net">${g.gap_pct.toFixed(1)}%</td>
   <td>${sgn(g.buy_rate_h, 3)}% · ${sgn(g.sell_rate_h, 3)}%</td>
   <td>${sgn(g.net_h, 3)}%</td>
   <td class="l">${gapEats(g)}</td>
@@ -299,6 +299,11 @@ const updateSafety = () => {
   $("tbody").hidden = hide;
   $("gapbody").hidden = hide;
   $("gapempty").hidden = hide;
+  const pt = D.data_t ?? D.latest_t, pm = (Date.now()/1000 - pt) / 60, pd = new Date(pt * 1000);
+  $("gapage").textContent = `Prices as of ${String(pd.getHours()).padStart(2, "0")}:${String(pd.getMinutes()).padStart(2, "0")} (${ago(pt)})`
+    + (pm > 60 ? " — these gaps may have closed" : "");
+  $("gapage").style.color = pm > 60 ? "var(--warn)" : "";
+  $("gapage").hidden = hide;
   $("diffprod").hidden = hide || !G.different_products.length;
 };
 updateSafety();

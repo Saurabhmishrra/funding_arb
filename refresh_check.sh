@@ -20,6 +20,11 @@ if [ "$1" = "--mark-published" ]; then
   exit 1
 fi
 
+if [ -n "$1" ]; then
+  echo "UNKNOWN ARGUMENT: $1" >&2
+  exit 2
+fi
+
 NOW=$(cat snapshots/*.jsonl snapshots/latest-run.json 2>/dev/null | cksum | awk '{print $1 ":" $2}')
 PREV=$(cat "$STATE" 2>/dev/null || echo 0)
 if [ "$NOW" = "$PREV" ]; then

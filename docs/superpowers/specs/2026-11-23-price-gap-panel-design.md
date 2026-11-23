@@ -145,11 +145,14 @@ claude.ai page, refreshed every hour.
 - **Price gaps** is the first section after the status strip, because it is the most time-sensitive.
 - One-line lede: buying the cheaper venue and selling the dearer one pays only if prices meet before
   funding eats the gap. The reverse earns the funding and loses the gap when prices meet.
+- A line under the lede reads "Prices as of HH:MM (N min ago)" in the viewer's local time, taken from
+  the same timestamp as the top banner. Past 60 minutes it turns the warning colour and adds
+  " — these gaps may have closed". It refreshes with the banner and hides with the table.
 - Columns:
   - Coin
+  - Gap, second, so it stays visible at phone width
   - Buy on (venue, price)
   - Sell on (venue, price)
-  - Gap
   - Funding per hour (buy venue / sell venue)
   - Net per hour
   - Hours until funding eats the gap
