@@ -1,8 +1,12 @@
 import json
+import os
+import shutil
 
 import pytest
 
 import make_dashboard as dashboard
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def row(rid, ts, version=2):
@@ -86,3 +90,30 @@ def test_live_records_produce_gaps(monkeypatch, tmp_path):
     live = [gap_row("live1", 2000, 103.0, 100.0)]
     g = dashboard.build_data(live=live, live_status={"run_id": "live1", "state": "ok", "rows": 1})["gaps"]
     assert g["rows"][0]["gap_pct"] == pytest.approx(3.0)
+
+
+def sample(monkeypatch, tmp_path):
+    setup(monkeypatch, tmp_path, [gap_row("r1", 1000, 103.0, 100.0)])
+    # setup() points HERE at tmp_path, and render() reads the template from HERE.
+    shutil.copy(os.path.join(REPO, "dashboard_template.html"), tmp_path)
+    return dashboard.build_data()
+
+
+def test_artifact_render_has_no_document_head(monkeypatch, tmp_path):
+    html = dashboard.render(sample(monkeypatch, tmp_path), for_artifact=True)
+    assert "<!doctype" not in html.lower()
+    assert "<title>Funding Carry Desk</title>" in html[:8192]
+
+
+def test_standalone_render_keeps_doctype(monkeypatch, tmp_path):
+    assert "<!doctype html>" in dashboard.render(sample(monkeypatch, tmp_path))[:300].lower()
+
+
+def test_price_gaps_section_comes_first(monkeypatch, tmp_path):
+    html = dashboard.render(sample(monkeypatch, tmp_path))
+    assert html.index("<h2>Price gaps</h2>") < html.index("Does the edge survive?")
+
+
+def test_candidates_table_says_buy_on_sell_on(monkeypatch, tmp_path):
+    html = dashboard.render(sample(monkeypatch, tmp_path))
+    assert "Buy on" in html and "Sell on" in html and "Short leg" not in html

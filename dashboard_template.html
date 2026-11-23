@@ -1,6 +1,7 @@
-<!doctype html>
+<!--standalone--><!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!--/standalone-->
 <title>Funding Carry Desk</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap">
 <style>
@@ -70,6 +71,7 @@ td.sym{font-weight:600;font-size:13.5px}
   margin-left:3px;vertical-align:1px}
 .t-TIMING{color:var(--warn)} .t-ZERO_LEG{color:var(--muted)} .t-SUSPECT{color:var(--long)}
 .t-THIN{color:var(--muted)}
+.t-interval{color:var(--warn)} .t-mark{color:var(--muted)}
 
 /* two-up */
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:26px}
@@ -93,11 +95,35 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.92em;background:var(--sunk
 <div class="wrap">
   <header>
     <h1>Funding Carry Desk</h1>
-    <p class="sub">Cross-venue perpetual funding spreads — Hyperliquid, Lighter, Variational, RISEx —
-    indicative funding estimates after modeled base costs. Read-only; places no orders.</p>
+    <p class="sub">Cross-venue perpetual funding spreads and price gaps — Hyperliquid, Lighter,
+    Variational, RISEx — indicative estimates after modeled base costs. Read-only; places no orders.</p>
   </header>
   <div class="strip" id="strip"></div>
   <p id="safety" role="status" style="padding:12px;border:1px solid var(--warn);color:var(--warn)"></p>
+
+  <section>
+    <h2>Price gaps</h2>
+    <p class="lede">Coins priced differently on two venues, at prices you could trade: the ask
+    where you buy, the bid where you sell. Buying the cheaper venue and selling the dearer one pays
+    only if prices meet before funding eats the gap. The reverse earns the funding and loses the gap
+    when prices meet. Lighter and RISEx publish only a mark price.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th class="l">Coin</th><th class="l">Buy on</th><th class="l">Sell on</th>
+          <th>Gap</th><th>Funding&nbsp;/h (buy&nbsp;·&nbsp;sell)</th><th>Net&nbsp;/h</th>
+          <th class="l">Funding eats the gap in</th><th class="l">Flags</th>
+        </tr></thead>
+        <tbody id="gapbody"></tbody>
+      </table>
+    </div>
+    <p class="lede" id="gapempty" style="margin:12px 0 0"></p>
+    <div id="diffprod" style="margin-top:18px">
+      <h2>Probably different products</h2>
+      <p class="lede" style="margin-bottom:8px">Gaps over 50% are almost always two different contracts or units, not a dislocation.</p>
+      <div class="rows" id="diffrows"></div>
+    </div>
+  </section>
 
   <section>
     <h2>Does the edge survive?</h2>
@@ -113,7 +139,7 @@ code{font-family:"IBM Plex Mono",monospace;font-size:.92em;background:var(--sunk
     <div class="scroll">
       <table>
         <thead><tr>
-          <th class="l">Symbol</th><th class="l">Short leg</th><th class="l">Long leg</th>
+          <th class="l">Symbol</th><th class="l">Buy on</th><th class="l">Sell on</th>
           <th>Gross&nbsp;APR</th><th>Round&nbsp;trip</th><th>Breakeven</th>
           <th>Min&nbsp;hold</th><th>Net&nbsp;APR</th><th class="l">Flags</th>
         </tr></thead>
@@ -179,13 +205,13 @@ if (withPrev.length) {
 }
 
 $("rankedlede").textContent =
-  `Top ${D.top.length} of ${D.passing} passing screening filters. Short the higher-APR venue, long the lower. ` +
+  `Top ${D.top.length} of ${D.passing} passing screening filters. Buy on the lower-APR venue, sell on the higher. ` +
   `APR assumes rates persist for ${D.hold_days ?? "an unknown number of"} days. It is per unit of one leg's notional; unlevered capital is about twice that.`;
 
 $("tbody").innerHTML = D.top.map(r => `<tr>
   <td class="l sym">${esc(r.base)}</td>
-  <td class="l leg s-v"><b>${esc(r.s)}</b></td>
   <td class="l leg l-v"><b>${esc(r.l)}</b></td>
+  <td class="l leg s-v"><b>${esc(r.s)}</b></td>
   <td>${r.gross.toFixed(1)}%</td>
   <td>${r.rt.toFixed(3)}%</td>
   <td>${r.be === null ? "—" : r.be.toFixed(2) + "d"}</td>
@@ -193,6 +219,40 @@ $("tbody").innerHTML = D.top.map(r => `<tr>
   <td class="net">${r.net.toFixed(1)}%</td>
   <td class="l">${r.tags.map(t => `<span class="tag t-${esc(t)}">${esc(t)}</span>`).join("") || "<span style='color:var(--muted)'>—</span>"}</td>
 </tr>`).join("");
+
+// price gaps
+const VENUE = {hyperliquid: "Hyperliquid", variational: "Variational", lighter: "Lighter", risex: "RISEx"};
+const vn = v => VENUE[v] ?? v;
+const sgn = (x, d) => { const t = Math.abs(x).toFixed(d); return (+t === 0 ? "" : x < 0 ? "−" : "+") + t; };
+const hrs = x => String(x).replace(/\.0$/, "") + "h";
+const legCell = (venue, sym, px, base, cls) =>
+  `<td class="l leg ${cls}"><b>${esc(vn(venue))}</b>${sym !== base ? " (" + esc(sym) + ")" : ""} <span class="mono">${Number(px).toPrecision(4)}</span></td>`;
+const gapFlags = g => [
+  ...g.intervals.map(i => ["interval", `${vn(i.venue)} now pays every ${hrs(i.now_h)} (was ${hrs(i.was_h)})`]),
+  ...(g.mark ? [["mark", "mark price"]] : []),
+  ...(g.thin ? [["THIN", "thin"]] : []),
+  ...(g.screen === "SUSPECT" ? [["SUSPECT", "funding screen: spread too large to trust"]] : []),
+  ...(g.screen === "MIRRORED" ? [["mark", "funding screen: equal funding"]] : []),
+  ...(g.other_pairs ? [["mark", `+${g.other_pairs} more venue pair${g.other_pairs === 1 ? "" : "s"}`]] : []),
+].map(([c, t]) => `<span class="tag t-${c}">${esc(t)}</span>`).join("");
+const gapEats = g => g.funding === "pays" ? "funding pays you too"
+  : g.funding === "none" ? "no funding cost now" : g.hours.toFixed(1) + " h";
+const G = D.gaps;
+$("gapbody").innerHTML = G.rows.map(g => `<tr>
+  <td class="l sym">${esc(g.base)}</td>
+  ${legCell(g.buy_venue, g.buy_symbol, g.buy_px, g.base, "l-v")}
+  ${legCell(g.sell_venue, g.sell_symbol, g.sell_px, g.base, "s-v")}
+  <td class="net">${g.gap_pct.toFixed(1)}%</td>
+  <td>${sgn(g.buy_rate_h, 2)}% · ${sgn(g.sell_rate_h, 2)}%</td>
+  <td>${sgn(g.net_h, 2)}%</td>
+  <td class="l">${gapEats(g)}</td>
+  <td class="l">${gapFlags(g) || "<span style='color:var(--muted)'>—</span>"}</td>
+</tr>`).join("");
+$("gapempty").textContent = !G.current ? "No current scan to compare."
+  : G.rows.length ? "" : "No gaps over 0.5% in the latest scan.";
+$("diffrows").innerHTML = G.different_products.map(p =>
+  `<div class="r"><span class="nm">${esc(p.base)} — ${esc(vn(p.buy_venue))} vs ${esc(vn(p.sell_venue))}, ${Math.round(p.gap_pct)}% apart</span></div>`
+).join("");
 
 $("pairs").innerHTML = D.pairs.map(p => {
   const pct = p.rows ? Math.round(100 * p.passing / p.rows) : 0;
@@ -236,6 +296,9 @@ const updateSafety = () => {
     $("safety").textContent += " Calibration has warnings or skipped checks; inspect collector output.";
   $("safety").style.opacity = (live && !stale) ? ".75" : "1";
   $("tbody").hidden = hide;
+  $("gapbody").hidden = hide;
+  $("gapempty").hidden = hide;
+  $("diffprod").hidden = hide || !G.different_products.length;
 };
 updateSafety();
 setInterval(updateSafety, 15000);

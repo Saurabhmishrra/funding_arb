@@ -5,6 +5,7 @@ import collections
 import glob
 import json
 import os
+import re
 import time
 
 from funding_arb.gaps import build_gaps
@@ -127,8 +128,11 @@ def build_data(live: list[dict] | None = None,
     }
 
 
-def render(data: dict) -> str:
+def render(data: dict, for_artifact: bool = False) -> str:
     tpl = open(os.path.join(HERE, "dashboard_template.html")).read()
+    if for_artifact:
+        # The claude.ai viewer wraps the page in its own document skeleton.
+        tpl = re.sub(r"<!--standalone-->.*?<!--/standalone-->\n?", "", tpl, flags=re.S)
     # Do not let an upstream ticker terminate the inline script element.
     encoded = json.dumps(data, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c")
     return tpl.replace("/*__DATA__*/null", encoded)
@@ -142,3 +146,7 @@ if __name__ == "__main__":
         fh.write(render(d))
     print(f"wrote {path}  ({len(d['runs'])} runs, {d['span_h']}h span, "
           f"{d['passing']}/{d['total_rows']} passing)")
+    artifact = os.path.join(OUT, "artifact.html")
+    with open(artifact, "w") as fh:
+        fh.write(render(d, for_artifact=True))
+    print(f"wrote {artifact}")
