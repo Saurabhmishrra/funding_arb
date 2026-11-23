@@ -7,12 +7,12 @@ from funding_arb.venues.base import FundingQuote
 
 NOW_MS = 1_789_336_800_000
 
-def _q(venue, apr):
+def _q(venue, apr, **kw):
     return FundingQuote(venue=venue, base="BTC", venue_symbol="BTC", multiplier=1,
                         asset_class="crypto", apr=apr, native_rate=apr,
                         native_interval_s=3600, mark_price=77_300.0,
                         open_interest_usd=1e9, next_funding_time_ms=None,
-                        quoted_spread_bps=None, fetched_at=0.0)
+                        quoted_spread_bps=None, fetched_at=0.0, **kw)
 
 def _rows():
     return rank(enumerate_pairs([_q("lighter", 0.12), _q("risex", 0.0)]), now_ms=NOW_MS)
@@ -113,3 +113,11 @@ def test_month_bucket_is_utc_not_local_time(tmp_path, monkeypatch):
 
     rec = json.loads(path.read_text().splitlines()[0])
     assert _time.strftime("%Y-%m", _time.gmtime(rec["ts"])) == path.stem
+
+def test_record_carries_bid_ask():
+    rows = rank(enumerate_pairs([_q("lighter", 0.12, bid=77290.0, ask=77310.0),
+                                 _q("risex", 0.0)]), now_ms=NOW_MS)
+    rec = row_to_record(rows[0], run_id="r1")
+    assert (rec["short_bid"], rec["short_ask"]) == (77290.0, 77310.0)
+    assert (rec["long_bid"], rec["long_ask"]) == (None, None)
+    json.dumps(rec, allow_nan=False)

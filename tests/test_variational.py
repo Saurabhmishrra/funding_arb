@@ -1,4 +1,5 @@
 from __future__ import annotations
+from datetime import datetime, timezone
 import pytest
 from funding_arb.venues.variational import VariationalAdapter, FALLBACK_SPREAD_BPS
 
@@ -67,3 +68,24 @@ def test_listings_without_a_spread_are_the_ones_that_use_the_fallback(variationa
     for q in quotes:
         if q.venue_symbol in missing:
             assert q.quoted_spread_bps == FALLBACK_SPREAD_BPS
+
+QUOTE_T = datetime(2026, 9, 13, 21, 21, 30, 696284, tzinfo=timezone.utc).timestamp()
+
+def test_size_1k_quote_becomes_bid_ask(variational_raw):
+    btc = next(q for q in VariationalAdapter().parse(variational_raw, now=QUOTE_T + 10)
+               if q.base == "BTC")
+    assert (btc.bid, btc.ask) == (77345.06, 77353.78)
+
+def test_quote_older_than_300s_is_dropped(variational_raw):
+    btc = next(q for q in VariationalAdapter().parse(variational_raw, now=QUOTE_T + 301)
+               if q.base == "BTC")
+    assert (btc.bid, btc.ask) == (None, None)
+
+def test_listing_without_quotes_has_no_bid_ask():
+    raw = {"listings": [{"ticker": "FOO", "name": "Foo", "mark_price": "10",
+                         "funding_rate": "0.05", "funding_interval_s": 28800,
+                         "base_spread_bps": "10",
+                         "open_interest": {"long_open_interest": "100",
+                                           "short_open_interest": "100"}}]}
+    q = VariationalAdapter().parse(raw, now=0.0)[0]
+    assert (q.bid, q.ask) == (None, None)

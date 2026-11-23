@@ -31,6 +31,9 @@ class FundingQuote:
     # Rate quotation basis is separate from the cash-payment interval.
     # Variational quotes annualized; Lighter's comparison feed quotes per 8h.
     rate_basis_s: int | None = None
+    # Executable top-of-book, in the same per-contract units as mark_price. Both set or both None.
+    bid: float | None = None
+    ask: float | None = None
 
     def __post_init__(self):
         for name in ("apr", "native_rate", "mark_price", "fetched_at"):
@@ -44,10 +47,27 @@ class FundingQuote:
                 raise ValueError(f"{self.venue} {self.venue_symbol}: invalid {name}")
         if self.rate_basis_s is not None and self.rate_basis_s <= 0:
             raise ValueError("rate_basis_s must be positive")
+        if (self.bid is None) != (self.ask is None):
+            raise ValueError(f"{self.venue} {self.venue_symbol}: bid and ask must both be set or both None")
+        if self.bid is not None and not (
+            math.isfinite(self.bid) and math.isfinite(self.ask) and 0 < self.bid <= self.ask
+        ):
+            raise ValueError(f"{self.venue} {self.venue_symbol}: invalid bid/ask")
         if self.next_funding_time_ms is not None and (
             not math.isfinite(self.next_funding_time_ms) or self.next_funding_time_ms < 0
         ):
             raise ValueError("invalid next_funding_time_ms")
+
+
+def clean_bid_ask(bid: Any, ask: Any) -> tuple[float | None, float | None]:
+    """Parse a bid/ask pair; (None, None) unless both are finite, positive and bid <= ask."""
+    try:
+        b, a = float(bid), float(ask)
+    except (TypeError, ValueError):
+        return None, None
+    if math.isfinite(b) and math.isfinite(a) and 0 < b <= a:
+        return b, a
+    return None, None
 
 
 class VenueAdapter(Protocol):

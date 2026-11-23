@@ -1,4 +1,5 @@
 from __future__ import annotations
+import copy
 import pytest
 from funding_arb.venues.hyperliquid import HyperliquidAdapter
 
@@ -33,3 +34,13 @@ def test_open_interest_is_usd_notional(hl_raw):
 def test_asset_class_left_unknown_for_downstream_map(hl_raw):
     quotes = HyperliquidAdapter().parse(hl_raw, now=0.0)
     assert all(q.asset_class == "unknown" for q in quotes)
+
+def test_impact_prices_become_bid_ask(hl_raw):
+    btc = next(q for q in HyperliquidAdapter().parse(hl_raw, now=0.0) if q.base == "BTC")
+    assert (btc.bid, btc.ask) == (77385.0, 77386.0)
+
+def test_missing_impact_prices_leave_bid_ask_empty(hl_raw):
+    raw = copy.deepcopy(hl_raw)
+    raw[1][0].pop("impactPxs")            # index 0 is BTC
+    btc = next(q for q in HyperliquidAdapter().parse(raw, now=0.0) if q.base == "BTC")
+    assert (btc.bid, btc.ask) == (None, None)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import pytest
-from funding_arb.venues.base import FundingQuote, http_json
+from funding_arb.venues.base import FundingQuote, clean_bid_ask, http_json
 
 
 def _q(**kw):
@@ -23,6 +23,9 @@ def _q(**kw):
     )
     base.update(kw)
     return FundingQuote(**base)
+
+
+make_quote = _q
 
 
 def test_funding_quote_is_frozen():
@@ -132,3 +135,20 @@ def test_post_body_is_resent_on_every_retry():
               sleep=lambda s: None)
     assert len(bodies) == 2
     assert all(b == bodies[0] and b for b in bodies)
+
+
+def test_clean_bid_ask_accepts_a_valid_quote():
+    assert clean_bid_ask("99.5", "100") == (99.5, 100.0)
+
+
+def test_bad_bid_ask_is_dropped():
+    for bid, ask in [("101", "100"), ("0", "100"), (None, "100"), ("100", None),
+                     ("nan", "1"), ("x", "1"), ("1", "inf")]:
+        assert clean_bid_ask(bid, ask) == (None, None)
+
+
+def test_quote_rejects_inconsistent_bid_ask():
+    with pytest.raises(ValueError):
+        make_quote(bid=2.0, ask=1.0)
+    with pytest.raises(ValueError):
+        make_quote(bid=1.0, ask=None)
