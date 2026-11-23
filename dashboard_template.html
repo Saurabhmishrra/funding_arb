@@ -224,9 +224,10 @@ $("tbody").innerHTML = D.top.map(r => `<tr>
 const VENUE = {hyperliquid: "Hyperliquid", variational: "Variational", lighter: "Lighter", risex: "RISEx"};
 const vn = v => VENUE[v] ?? v;
 const sgn = (x, d) => { const t = Math.abs(x).toFixed(d); return (+t === 0 ? "" : x < 0 ? "−" : "+") + t; };
+const px4 = x => Number(x) >= 1000 ? Math.round(Number(x)).toLocaleString("en-US") : Number(x).toPrecision(4);
 const hrs = x => String(x).replace(/\.0$/, "") + "h";
 const legCell = (venue, sym, px, base, cls) =>
-  `<td class="l leg ${cls}"><b>${esc(vn(venue))}</b>${sym !== base ? " (" + esc(sym) + ")" : ""} <span class="mono">${Number(px).toPrecision(4)}</span></td>`;
+  `<td class="l leg ${cls}"><b>${esc(vn(venue))}</b>${sym.split(/[\/-]/)[0] !== base ? " (" + esc(sym) + ")" : ""} <span class="mono">${px4(px)}</span></td>`;
 const gapFlags = g => [
   ...g.intervals.map(i => ["interval", `${vn(i.venue)} now pays every ${hrs(i.now_h)} (was ${hrs(i.was_h)})`]),
   ...(g.mark ? [["mark", "mark price"]] : []),
@@ -243,8 +244,8 @@ $("gapbody").innerHTML = G.rows.map(g => `<tr>
   ${legCell(g.buy_venue, g.buy_symbol, g.buy_px, g.base, "l-v")}
   ${legCell(g.sell_venue, g.sell_symbol, g.sell_px, g.base, "s-v")}
   <td class="net">${g.gap_pct.toFixed(1)}%</td>
-  <td>${sgn(g.buy_rate_h, 2)}% · ${sgn(g.sell_rate_h, 2)}%</td>
-  <td>${sgn(g.net_h, 2)}%</td>
+  <td>${sgn(g.buy_rate_h, 3)}% · ${sgn(g.sell_rate_h, 3)}%</td>
+  <td>${sgn(g.net_h, 3)}%</td>
   <td class="l">${gapEats(g)}</td>
   <td class="l">${gapFlags(g) || "<span style='color:var(--muted)'>—</span>"}</td>
 </tr>`).join("");
