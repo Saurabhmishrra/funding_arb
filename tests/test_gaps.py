@@ -85,6 +85,16 @@ def test_multiplier_normalised():
         leg("lighter", 0.0000100),
     )], [])
     assert out["rows"] == []
+    assert out["different_products"] == []
+    # normalised per-unit prices 0.0000100 vs 0.0000103: a real 3% gap
+    r = build_gaps([rec(
+        leg("hyperliquid", 0.0103, mult=1000),
+        leg("lighter", 0.0000100),
+    )], [])["rows"][0]
+    assert (r["buy_venue"], r["sell_venue"]) == ("lighter", "hyperliquid")
+    assert r["buy_px"] == pytest.approx(0.0000100)
+    assert r["sell_px"] == pytest.approx(0.0000103)
+    assert r["gap_pct"] == pytest.approx(3.0)
 
 
 def test_overlapping_quotes_are_not_a_gap():
