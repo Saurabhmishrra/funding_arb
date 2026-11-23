@@ -7,6 +7,8 @@ import json
 import os
 import time
 
+from funding_arb.gaps import build_gaps
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
 
@@ -74,6 +76,9 @@ def build_data(live: list[dict] | None = None,
         status_path = os.path.join(HERE, "snapshots", "latest-run.json")
         status = json.load(open(status_path)) if os.path.exists(status_path) else None
     current = not status or status.get("run_id") == runs[-1]
+    earlier = [by_run[r] for r in runs[:-1] if times[runs[-1]] - times[r] <= 86_400]
+    gaps = ({"current": True, **build_gaps(latest, earlier)} if current
+            else {"current": False, "rows": [], "different_products": []})
     top = sorted((x for x in latest if x["passes"] and current), key=lambda x: -x["net_apr"])[:18]
 
     def row(x):
@@ -110,6 +115,7 @@ def build_data(live: list[dict] | None = None,
         "span_h": round((times[runs[-1]] - times[runs[0]]) / 3600, 1),
         "runs": history,
         "top": [row(x) for x in top],
+        "gaps": gaps,
         "total_rows": len(latest),
         "passing": sum(1 for x in latest if x["passes"]),
         "always_n": len(always),

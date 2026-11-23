@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import make_dashboard as dashboard
 
 
@@ -46,3 +48,41 @@ def test_payload_cannot_end_script_element():
     html = dashboard.render({"base": "</script><script>alert(1)</script>"})
     assert "</script><script>alert(1)" not in html
     assert "\\u003c/script>" in html
+
+
+def gap_row(rid, ts, s_mark, l_mark, s_interval=3600):
+    return dict(run_id=rid, ts=ts, schema_version=2, base="BTC",
+                short_venue="variational", long_venue="hyperliquid", passes=True,
+                gross_apr=.1, rt_cost=.001, net_apr=.05, breakeven_days=1,
+                min_hold_days=.05, min_oi_usd=1e6, hold_days=7, tags=[],
+                reject_reason=None, short_mark=s_mark, long_mark=l_mark,
+                short_apr=0.0, long_apr=0.0, short_multiplier=1, long_multiplier=1,
+                short_native_interval_s=s_interval, long_native_interval_s=3600)
+
+
+def test_gaps_come_from_the_latest_run(monkeypatch, tmp_path):
+    setup(monkeypatch, tmp_path, [gap_row("r1", 1000, 103.0, 100.0)])
+    g = dashboard.build_data()["gaps"]
+    assert g["current"] is True and g["rows"][0]["gap_pct"] == pytest.approx(3.0)
+
+
+def test_failed_collection_hides_gaps(monkeypatch, tmp_path):
+    setup(monkeypatch, tmp_path, [gap_row("r1", 1000, 103.0, 100.0)],
+          dict(run_id="r2", ts=2000, state="failed"))
+    assert dashboard.build_data()["gaps"] == {
+        "current": False, "rows": [], "different_products": []}
+
+
+@pytest.mark.parametrize("t2, flagged", [(90_000, False), (80_000, True)])
+def test_interval_lookback_is_24_hours(monkeypatch, tmp_path, t2, flagged):
+    setup(monkeypatch, tmp_path, [gap_row("r1", 0, 101.0, 100.0, 14400),
+                                  gap_row("r2", t2, 101.0, 100.0, 3600)])
+    flags = dashboard.build_data()["gaps"]["rows"][0]["intervals"]
+    assert flags == ([{"venue": "variational", "was_h": 4, "now_h": 1}] if flagged else [])
+
+
+def test_live_records_produce_gaps(monkeypatch, tmp_path):
+    setup(monkeypatch, tmp_path, [gap_row("r1", 1000, 101.0, 100.0)])
+    live = [gap_row("live1", 2000, 103.0, 100.0)]
+    g = dashboard.build_data(live=live, live_status={"run_id": "live1", "state": "ok", "rows": 1})["gaps"]
+    assert g["rows"][0]["gap_pct"] == pytest.approx(3.0)
