@@ -31,7 +31,8 @@ class FundingQuote:
     # Rate quotation basis is separate from the cash-payment interval.
     # Variational quotes annualized; Lighter's comparison feed quotes per 8h.
     rate_basis_s: int | None = None
-    # Executable top-of-book, in the same per-contract units as mark_price. Both set or both None.
+    # Executable bid/ask at small size (Hyperliquid impact prices, Variational's $1k quote),
+    # not top-of-book; same per-contract units as mark_price. Both set or both None.
     bid: float | None = None
     ask: float | None = None
 

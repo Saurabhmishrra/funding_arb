@@ -1,6 +1,6 @@
-from __future__ import annotations
-
 """Cross-venue price gaps from one run's snapshot records. Pure: no I/O."""
+
+from __future__ import annotations
 
 MIN_GAP = 0.005
 MISMATCH_GAP = 0.5

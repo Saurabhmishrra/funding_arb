@@ -28,9 +28,9 @@ fi
 NOW=$(cat snapshots/*.jsonl snapshots/latest-run.json 2>/dev/null | cksum | awk '{print $1 ":" $2}')
 PREV=$(cat "$STATE" 2>/dev/null || echo 0)
 if [ "$NOW" = "$PREV" ]; then
-  echo "UNCHANGED ($NOW rows)"
+  echo "UNCHANGED (checksum:bytes $NOW)"
 else
   python3 make_dashboard.py >/dev/null 2>&1 || { echo "GENFAIL"; exit 1; }
   echo "$NOW" > "$PENDING"
-  echo "CHANGED ($PREV -> $NOW rows)"
+  echo "CHANGED (checksum:bytes $PREV -> $NOW)"
 fi
